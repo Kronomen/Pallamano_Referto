@@ -42,18 +42,16 @@ jobs:
           $cab = Join-Path $env:RUNNER_TEMP 'webview2-fixed-x64.cab'
           Invoke-WebRequest -Uri $build.url -OutFile $cab
           $runtime = Join-Path $PWD 'artifacts/Pallamano-Windows/WebView2Runtime'
-          New-Item -ItemType Directory -Force -Path $runtime | Out-Null
-          & "$env:WINDIR\System32\expand.exe" -F:* $cab $runtime
+          $extractRoot = Join-Path $env:RUNNER_TEMP 'webview2-fixed-extracted'
+          New-Item -ItemType Directory -Force -Path $runtime,$extractRoot | Out-Null
+          & "$env:WINDIR\System32\expand.exe" -F:* $cab $extractRoot
           if ($LASTEXITCODE -ne 0) { throw 'Extraction of WebView2 Fixed Version runtime failed.' }
-          if (-not (Test-Path (Join-Path $runtime 'msedgewebview2.exe'))) {
-            $found = Get-ChildItem -Path $runtime -Filter msedgewebview2.exe -Recurse | Select-Object -First 1
-            if (-not $found) { throw 'WebView2 runtime executable missing after extraction.' }
-            $source = $found.Directory.FullName
-            if ($source -ne $runtime) {
-              Get-ChildItem -Path $source -Force | Copy-Item -Destination $runtime -Recurse -Force
-            }
-          }
-          Write-Host "Bundled WebView2 Fixed Version $($latest.version)"
+          $found = Get-ChildItem -Path $extractRoot -Filter msedgewebview2.exe -Recurse | Select-Object -First 1
+          if (-not $found) { throw 'WebView2 runtime executable missing after extraction.' }
+          $source = $found.Directory.FullName
+          Get-ChildItem -Path $source -Force | Copy-Item -Destination $runtime -Recurse -Force
+          $runtimeBytes = (Get-ChildItem -Path $runtime -Recurse -File | Measure-Object -Property Length -Sum).Sum
+          Write-Host "Bundled WebView2 Fixed Version $($latest.version), bytes: $runtimeBytes"
       - name: Upload portable application
         uses: actions/upload-artifact@v4
         with:
