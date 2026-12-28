@@ -22,6 +22,26 @@ internal static class Program
         InitializeDatabaseAsync(databasePath).GetAwaiter().GetResult();
         CreateStartupBackupAsync(databasePath, backupDirectory).GetAwaiter().GetResult();
 
+        // Il server ASP.NET viene creato e avviato su un thread MTA separato.
+        // Il thread principale resta STA per tutta la vita di WinForms/WebView2.
+        var host = Task.Run(() => StartLocalServerAsync(root, databasePath)).GetAwaiter().GetResult();
+
+        try
+        {
+            Application.Run(new MainForm(host.Address));
+        }
+        finally
+        {
+            Task.Run(async () =>
+            {
+                await host.App.StopAsync();
+                await host.App.DisposeAsync();
+            }).GetAwaiter().GetResult();
+        }
+    }
+
+    private static async Task<(WebApplication App, string Address)> StartLocalServerAsync(string root, string databasePath)
+    {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions
         {
             Args = [],
@@ -68,21 +88,14 @@ internal static class Program
         });
 
         app.MapFallbackToFile("index.html");
+        await app.StartAsync();
 
-        try
-        {
-            app.StartAsync().GetAwaiter().GetResult();
-            var server = app.Services.GetRequiredService<IServer>();
-            var address = server.Features.Get<IServerAddressesFeature>()?.Addresses
-                .FirstOrDefault(x => x.StartsWith("http://127.0.0.1:", StringComparison.OrdinalIgnoreCase))
-                ?? throw new InvalidOperationException("Impossibile avviare il server locale.");
-            Application.Run(new MainForm(address));
-        }
-        finally
-        {
-            app.StopAsync().GetAwaiter().GetResult();
-            app.DisposeAsync().AsTask().GetAwaiter().GetResult();
-        }
+        var server = app.Services.GetRequiredService<IServer>();
+        var address = server.Features.Get<IServerAddressesFeature>()?.Addresses
+            .FirstOrDefault(x => x.StartsWith("http://127.0.0.1:", StringComparison.OrdinalIgnoreCase))
+            ?? throw new InvalidOperationException("Impossibile avviare il server locale.");
+
+        return (app, address);
     }
 
     private static bool IsAllowedArchiveKey(string key) =>
