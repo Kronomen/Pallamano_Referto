@@ -24,7 +24,11 @@ internal sealed class MainForm : Form
         {
             var browserData = Path.Combine(AppContext.BaseDirectory, "DatiBrowser");
             Directory.CreateDirectory(browserData);
-            var environment = await CoreWebView2Environment.CreateAsync(userDataFolder: browserData);
+            var fixedRuntime = Path.Combine(AppContext.BaseDirectory, "WebView2Runtime");
+            var browserExecutableFolder = Directory.Exists(fixedRuntime) ? fixedRuntime : null;
+            var environment = await CoreWebView2Environment.CreateAsync(
+                browserExecutableFolder: browserExecutableFolder,
+                userDataFolder: browserData);
             await browser.EnsureCoreWebView2Async(environment);
             browser.CoreWebView2.Settings.AreDefaultContextMenusEnabled = true;
             browser.CoreWebView2.Settings.IsStatusBarEnabled = false;
