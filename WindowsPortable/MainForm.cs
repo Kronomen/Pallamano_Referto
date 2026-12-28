@@ -41,7 +41,7 @@ internal sealed class MainForm : Form
             browser.CoreWebView2.WebMessageReceived += (_, args) =>
             {
                 if (string.Equals(args.TryGetWebMessageAsString(), "close", StringComparison.OrdinalIgnoreCase))
-                    BeginInvoke(Close);
+                    BeginInvoke(new Action(Close));
             };
             browser.CoreWebView2.NewWindowRequested += (_, args) =>
             {
