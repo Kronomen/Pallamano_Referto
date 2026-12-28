@@ -19,8 +19,8 @@ internal static class Program
         Directory.CreateDirectory(backupDirectory);
 
         var databasePath = Path.Combine(archiveDirectory, "Archivio_Pallamano.db");
-        CreateStartupBackup(databasePath, backupDirectory);
         await InitializeDatabaseAsync(databasePath);
+        await CreateStartupBackupAsync(databasePath, backupDirectory);
 
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions
         {
@@ -105,10 +105,27 @@ internal static class Program
         await command.ExecuteNonQueryAsync();
     }
 
-    private static void CreateStartupBackup(string databasePath, string backupDirectory)
+    private static async Task CreateStartupBackupAsync(string databasePath, string backupDirectory)
     {
         if (!File.Exists(databasePath)) return;
+
+        // Non copiare direttamente il file .db: con WAL attivo parte dei dati
+        // potrebbe trovarsi ancora nel file -wal. BackupDatabase produce una
+        // copia SQLite coerente anche quando il database è in modalità WAL.
+        await using var source = new SqliteConnection($"Data Source={databasePath}");
+        await source.OpenAsync();
+
+        await using (var check = source.CreateCommand())
+        {
+            check.CommandText = "SELECT COUNT(*) FROM ArchiveValues";
+            var count = Convert.ToInt64(await check.ExecuteScalarAsync());
+            if (count == 0) return;
+        }
+
         var name = $"Archivio_Pallamano_{DateTime.Now:yyyyMMdd_HHmmss}.db";
-        File.Copy(databasePath, Path.Combine(backupDirectory, name), overwrite: false);
+        var backupPath = Path.Combine(backupDirectory, name);
+        await using var destination = new SqliteConnection($"Data Source={backupPath}");
+        await destination.OpenAsync();
+        source.BackupDatabase(destination);
     }
 }
