@@ -11,6 +11,7 @@ public sealed class ArchiveService(IJSRuntime js)
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true };
     public ArchiveDatabase Data { get; private set; } = new();
     public bool IsLoaded { get; private set; }
+    public string? LoadError { get; private set; }
     public event Action? Changed;
 
     public async Task InitializeAsync()
@@ -20,18 +21,27 @@ public sealed class ArchiveService(IJSRuntime js)
         {
             var json = await js.InvokeAsync<string?>("archiveStorage.get", StorageKey);
             if (!string.IsNullOrWhiteSpace(json))
-                Data = JsonSerializer.Deserialize<ArchiveDatabase>(json, JsonOptions) ?? new ArchiveDatabase();
-
-            // Se l'archivio locale non esiste ancora (o contiene soltanto le voci
-            // iniziali senza squadre), carica il catalogo ricavato dal modello Excel.
-            if (Data.Teams.Count == 0)
             {
+                Data = JsonSerializer.Deserialize<ArchiveDatabase>(json, JsonOptions)
+                    ?? throw new InvalidDataException("L'archivio locale è vuoto o non valido.");
+            }
+            else
+            {
+                // Il catalogo iniziale viene caricato soltanto quando il database
+                // locale conferma che non esiste ancora un archivio salvato.
                 var seedJson = await js.InvokeAsync<string?>("archiveStorage.getSeed");
                 if (!string.IsNullOrWhiteSpace(seedJson))
-                    Data = JsonSerializer.Deserialize<ArchiveDatabase>(seedJson, JsonOptions) ?? Data;
+                    Data = JsonSerializer.Deserialize<ArchiveDatabase>(seedJson, JsonOptions) ?? new ArchiveDatabase();
             }
         }
-        catch { Data = new ArchiveDatabase(); }
+        catch (Exception ex)
+        {
+            // Non sostituire mai un archivio esistente con uno vuoto in caso di
+            // errore di lettura, rete locale o JSON danneggiato.
+            LoadError = "Impossibile leggere l'archivio locale. I dati non sono stati modificati. Dettaglio: " + ex.Message;
+            IsLoaded = false;
+            return;
+        }
         UpgradeSchema();
         if (Data.Seasons.Count == 0)
             Data.Seasons.Add(new ArchiveSeason { Name = "2026/2027", StartDate = new DateOnly(2026, 7, 1), EndDate = new DateOnly(2027, 6, 30), IsActive = true });
@@ -42,6 +52,7 @@ public sealed class ArchiveService(IJSRuntime js)
             Data.Championships.Add(new ArchiveChampionship { Name = "Serie Giovanile", Category = "Giovanile", Gender = "" });
         }
         IsLoaded = true;
+        LoadError = null;
         await SaveAsync();
     }
 
