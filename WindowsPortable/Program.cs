@@ -8,7 +8,7 @@ namespace Pallamano.WindowsPortable;
 internal static class Program
 {
     [STAThread]
-    private static async Task Main()
+    private static void Main()
     {
         ApplicationConfiguration.Initialize();
 
@@ -19,8 +19,8 @@ internal static class Program
         Directory.CreateDirectory(backupDirectory);
 
         var databasePath = Path.Combine(archiveDirectory, "Archivio_Pallamano.db");
-        await InitializeDatabaseAsync(databasePath);
-        await CreateStartupBackupAsync(databasePath, backupDirectory);
+        InitializeDatabaseAsync(databasePath).GetAwaiter().GetResult();
+        CreateStartupBackupAsync(databasePath, backupDirectory).GetAwaiter().GetResult();
 
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions
         {
@@ -71,7 +71,7 @@ internal static class Program
 
         try
         {
-            await app.StartAsync();
+            app.StartAsync().GetAwaiter().GetResult();
             var server = app.Services.GetRequiredService<IServer>();
             var address = server.Features.Get<IServerAddressesFeature>()?.Addresses
                 .FirstOrDefault(x => x.StartsWith("http://127.0.0.1:", StringComparison.OrdinalIgnoreCase))
@@ -80,8 +80,8 @@ internal static class Program
         }
         finally
         {
-            await app.StopAsync();
-            await app.DisposeAsync();
+            app.StopAsync().GetAwaiter().GetResult();
+            app.DisposeAsync().AsTask().GetAwaiter().GetResult();
         }
     }
 
