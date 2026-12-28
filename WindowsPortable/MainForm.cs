@@ -38,6 +38,18 @@ internal sealed class MainForm : Form
                 if (!args.Uri.StartsWith(startAddress, StringComparison.OrdinalIgnoreCase))
                     args.Cancel = true;
             };
+            browser.CoreWebView2.WebMessageReceived += (_, args) =>
+            {
+                if (string.Equals(args.TryGetWebMessageAsString(), "close", StringComparison.OrdinalIgnoreCase))
+                    BeginInvoke(Close);
+            };
+            browser.CoreWebView2.NewWindowRequested += (_, args) =>
+            {
+                if (!args.Uri.StartsWith(startAddress, StringComparison.OrdinalIgnoreCase))
+                { args.Handled = true; return; }
+                args.Handled = true;
+                _ = OpenLocalWindowAsync(environment, args.Uri);
+            };
             browser.Source = new Uri(startAddress);
         }
         catch (WebView2RuntimeNotFoundException)
@@ -55,6 +67,27 @@ internal sealed class MainForm : Form
             MessageBox.Show($"Avvio non riuscito: {ex.Message}", "Pallamano Referto",
                 MessageBoxButtons.OK, MessageBoxIcon.Error);
             Close();
+        }
+    }
+    private async Task OpenLocalWindowAsync(CoreWebView2Environment environment, string address)
+    {
+        var window = new Form { Text = "Referto Pallamano - Stampa", WindowState = FormWindowState.Maximized, MinimumSize = new Size(900, 650) };
+        var view = new WebView2 { Dock = DockStyle.Fill };
+        window.Controls.Add(view);
+        window.Show(this);
+        try
+        {
+            await view.EnsureCoreWebView2Async(environment);
+            view.CoreWebView2.Settings.AreDevToolsEnabled = false;
+            view.CoreWebView2.Settings.IsStatusBarEnabled = false;
+            view.CoreWebView2.NavigationStarting += (_, args) =>
+            { if (!args.Uri.StartsWith(startAddress, StringComparison.OrdinalIgnoreCase)) args.Cancel = true; };
+            view.Source = new Uri(address);
+        }
+        catch (Exception ex)
+        {
+            window.Close();
+            MessageBox.Show("Apertura del referto non riuscita: " + ex.Message, "Pallamano Referto", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
     }
 }
