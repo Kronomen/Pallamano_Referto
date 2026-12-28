@@ -260,6 +260,13 @@ window.apriCaricamentoExcel = (dotnetRef) => {
 
 <script>
 window.chiudiApplicazione = function(){
+  // Nell'host Windows il messaggio viene intercettato dal contenitore WinForms.
+  try {
+    if (window.chrome && window.chrome.webview) {
+      window.chrome.webview.postMessage('close');
+      return;
+    }
+  } catch(e) {}
   try { window.close(); } catch(e) {}
   setTimeout(function(){
     try {
