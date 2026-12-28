@@ -63,8 +63,8 @@ jobs:
       - name: Download Run 17 baseline package
         uses: actions/download-artifact@v4
         with:
-          name: Pallamano-Windows-Baseline-Run24
-          run-id: 52361649146
+          name: Pallamano-Windows-Baseline-Run28
+          run-id: 52363897819
           github-token: ${{ secrets.GITHUB_TOKEN }}
           path: baseline/Pallamano-Windows
 
