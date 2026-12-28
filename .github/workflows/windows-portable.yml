@@ -1,0 +1,41 @@
+name: Build Pallamano Windows Portable
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feature/pallamano-portable-windows
+    paths:
+      - 'WindowsPortable/**'
+      - 'Services/**'
+      - 'Models/**'
+      - 'Components/**'
+      - 'wwwroot/**'
+      - 'RefertoPallamano_Blazor.csproj'
+      - '.github/workflows/windows-portable.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  publish-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Publish self-contained Windows application
+        run: dotnet publish WindowsPortable/Pallamano.WindowsPortable.csproj --configuration Release --runtime win-x64 --self-contained true --output artifacts/Pallamano-Windows
+
+      - name: Upload portable application
+        uses: actions/upload-artifact@v4
+        with:
+          name: Pallamano-Windows-x64
+          path: artifacts/Pallamano-Windows/**
+          if-no-files-found: error
+          retention-days: 14
