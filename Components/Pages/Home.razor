@@ -11,6 +11,12 @@
 <PageTitle>Referto Pallamano</PageTitle>
 
 <div class="match-app tablet-app">
+    @if (_recoverySaveFailed)
+    {
+        <div role="alert" style="position:fixed;z-index:10000;top:8px;left:50%;transform:translateX(-50%);max-width:92vw;padding:10px 16px;border-radius:8px;background:#991b1b;color:#fff;font-weight:700;box-shadow:0 4px 16px #0004">
+            ATTENZIONE: recupero automatico non salvato. Controlla lo spazio disponibile e salva manualmente la gara.
+        </div>
+    }
     @if (Game.State.ShootoutStarted)
     {
         <header class="shootout-header">
@@ -1478,8 +1484,10 @@
             var json = Game.ExportJson();
             if (!string.Equals(json, _lastRecoveryJson, StringComparison.Ordinal))
             {
-                await JS.InvokeVoidAsync("salvaPartitaLocale", json);
-                _lastRecoveryJson = json;
+                var saved = await JS.InvokeAsync<bool>("salvaPartitaLocale", json);
+                _recoverySaveFailed = !saved;
+                if (saved) _lastRecoveryJson = json;
+                await InvokeAsync(StateHasChanged);
             }
         }
         catch (JSDisconnectedException) { }
@@ -1650,6 +1658,7 @@
     private void ProceedToNextPeriod() { Game.NextPeriod(); }
     private bool _recoveryReady;
     private bool _recoveryAvailable;
+    private bool _recoverySaveFailed;
     private string? _lastRecoveryJson;
     private string GetEventTeamColor(string team)
     {
