@@ -290,6 +290,14 @@ window.archiveStorage = (() => {
       } catch { return null; }
     },
     get: async key => {
+      // Nell'app Windows l'archivio viene conservato nel database SQLite locale.
+      // Sul sito pubblico resta invariata la persistenza IndexedDB/localStorage.
+      if (window.location.hostname === '127.0.0.1' || window.location.hostname === 'localhost') {
+        const response = await fetch('/api/archive/' + encodeURIComponent(key), { cache: 'no-store' });
+        if (response.status === 204) return null;
+        if (!response.ok) throw new Error('Lettura archivio locale non riuscita.');
+        return await response.text();
+      }
       try {
         const db = await openDb();
         return await new Promise((resolve, reject) => {
@@ -300,6 +308,15 @@ window.archiveStorage = (() => {
       } catch { return localStorage.getItem(key); }
     },
     set: async (key, value) => {
+      if (window.location.hostname === '127.0.0.1' || window.location.hostname === 'localhost') {
+        const response = await fetch('/api/archive/' + encodeURIComponent(key), {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json; charset=utf-8' },
+          body: value
+        });
+        if (!response.ok) throw new Error('Salvataggio archivio locale non riuscito.');
+        return true;
+      }
       try {
         const db = await openDb();
         return await new Promise((resolve, reject) => {
