@@ -12,7 +12,15 @@
         <button class="archive-back" @onclick="BackToMatch">← TORNA ALLA GARA</button>
     </header>
 
-    @if (!Archivio.IsLoaded)
+    @if (!string.IsNullOrWhiteSpace(Archivio.LoadError))
+    {
+        <section class="archive-card" role="alert">
+            <h2>Archivio non disponibile</h2>
+            <p>@Archivio.LoadError</p>
+            <p>Non creare un nuovo archivio e non importare altri dati finché non è stata verificata la copia locale.</p>
+        </section>
+    }
+    else if (!Archivio.IsLoaded)
     {
         <div class="archive-loading">Caricamento archivio…</div>
     }
