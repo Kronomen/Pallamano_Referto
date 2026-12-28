@@ -32,6 +32,28 @@ jobs:
       - name: Publish self-contained Windows application
         run: dotnet publish WindowsPortable/Pallamano.WindowsPortable.csproj --configuration Release --runtime win-x64 --self-contained true --output artifacts/Pallamano-Windows
 
+      - name: Bundle official WebView2 Fixed Version runtime
+        shell: pwsh
+        run: |
+          $api = Invoke-RestMethod -Uri 'https://developer.microsoft.com/microsoft-edge/api/webview2'
+          $latest = $api | Sort-Object { [version]$_.version } -Descending | Select-Object -First 1
+          $build = $latest.builds | Where-Object architecture -eq 'x64' | Select-Object -First 1
+          if (-not $build -or -not $build.url) { throw 'Official Microsoft WebView2 x64 Fixed Version download was not found.' }
+          $cab = Join-Path $env:RUNNER_TEMP 'webview2-fixed-x64.cab'
+          Invoke-WebRequest -Uri $build.url -OutFile $cab
+          $runtime = Join-Path $PWD 'artifacts/Pallamano-Windows/WebView2Runtime'
+          New-Item -ItemType Directory -Force -Path $runtime | Out-Null
+          & "$env:WINDIR\System32\expand.exe" -F:* $cab $runtime
+          if ($LASTEXITCODE -ne 0) { throw 'Extraction of WebView2 Fixed Version runtime failed.' }
+          if (-not (Test-Path (Join-Path $runtime 'msedgewebview2.exe'))) {
+            $found = Get-ChildItem -Path $runtime -Filter msedgewebview2.exe -Recurse | Select-Object -First 1
+            if (-not $found) { throw 'WebView2 runtime executable missing after extraction.' }
+            $source = $found.Directory.FullName
+            if ($source -ne $runtime) {
+              Get-ChildItem -Path $source -Force | Copy-Item -Destination $runtime -Recurse -Force
+            }
+          }
+          Write-Host "Bundled WebView2 Fixed Version $($latest.version)"
       - name: Upload portable application
         uses: actions/upload-artifact@v4
         with:
