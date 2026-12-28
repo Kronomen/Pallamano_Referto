@@ -71,6 +71,12 @@ public sealed class ArchiveService(IJSRuntime js)
 
     public async Task SaveAsync()
     {
+        // Non consentire mai un salvataggio partendo da un archivio non caricato
+        // o da una lettura fallita: eviterebbe che lo stato iniziale vuoto
+        // sovrascriva un archivio locale esistente.
+        if (!IsLoaded || !string.IsNullOrWhiteSpace(LoadError))
+            throw new InvalidOperationException("Archivio non caricato: salvataggio bloccato per proteggere i dati esistenti.");
+
         var json = JsonSerializer.Serialize(Data, JsonOptions);
         await js.InvokeVoidAsync("archiveStorage.set", StorageKey, json);
         Changed?.Invoke();
@@ -116,11 +122,28 @@ public sealed class ArchiveService(IJSRuntime js)
     {
         var json = await js.InvokeAsync<string?>("archiveStorage.get", BackupKey);
         if (string.IsNullOrWhiteSpace(json)) return false;
+
         var restored = JsonSerializer.Deserialize<ArchiveDatabase>(json, JsonOptions);
-        if (restored is null) return false;
+        if (restored is null)
+            throw new InvalidDataException("La copia di sicurezza non contiene un archivio valido.");
+
+        restored.Championships ??= [];
+        restored.Seasons ??= [];
+        restored.Teams ??= [];
+        restored.People ??= [];
+        restored.TeamEntries ??= [];
+        if (restored.Championships.Count == 0 && restored.Teams.Count == 0 && restored.People.Count == 0)
+            throw new InvalidDataException("La copia di sicurezza risulta vuota. L'archivio corrente non è stato modificato.");
+
+        // Conserva una copia dello stato corrente prima del ripristino,
+        // quando lo stato corrente è stato caricato correttamente.
+        if (IsLoaded && string.IsNullOrWhiteSpace(LoadError))
+            await CreateBackupAsync();
+
         Data = restored;
         UpgradeSchema();
         IsLoaded = true;
+        LoadError = null;
         await SaveAsync();
         return true;
     }
