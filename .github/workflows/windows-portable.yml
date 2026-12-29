@@ -60,11 +60,11 @@ jobs:
           Get-ChildItem -Path $source -Force | Copy-Item -Destination $runtime -Recurse -Force
           $runtimeBytes = (Get-ChildItem -Path $runtime -Recurse -File | Measure-Object -Property Length -Sum).Sum
           Write-Host "Bundled WebView2 Fixed Version $($latest.version), bytes: $runtimeBytes"
-      - name: Download Run 28 baseline package
+      - name: Download Run 32 baseline package
         uses: actions/download-artifact@v4
         with:
-          name: Pallamano-Windows-Baseline-Run28
-          run-id: 52363897819
+          name: Pallamano-Windows-Baseline-Run32
+          run-id: 52480667040
           github-token: ${{ secrets.GITHUB_TOKEN }}
           path: baseline/Pallamano-Windows
 
@@ -118,11 +118,11 @@ jobs:
           }
           @(
             'AGGIORNAMENTO PALLAMANO WINDOWS'
-            'Pacchetto cumulativo: applicabile direttamente alla versione completa Run #28.'
+            'Pacchetto cumulativo: applicabile direttamente alla versione completa Run #32.'
             'Chiudere Pallamano prima di estrarre i file.'
             'Estrarre tutto questo ZIP nella cartella che contiene Pallamano.exe e consentire la sovrascrittura.'
             'NON eliminare né sovrascrivere le cartelle Archivi, Backup e DatiBrowser.'
-            'Questo aggiornamento contiene i soli file modificati rispetto alla baseline Run #28.'
+            'Questo aggiornamento contiene i soli file modificati rispetto alla baseline Run #32.'
             "Commit: ${{ github.sha }}"
             "File aggiornati: $changed"
             "Dimensione file aggiornati (byte): $totalBytes"
