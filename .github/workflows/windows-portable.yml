@@ -141,7 +141,7 @@ jobs:
           New-Item -ItemType Directory -Force -Path $repair | Out-Null
           $excluded = @('Archivi','Backup','DatiBrowser','WebView2Runtime')
           Get-ChildItem -Path $source -File -Recurse | ForEach-Object {
-            $relative = $_.FullName.Substring($source.Length).TrimStart([char[]]@('\\','/'))
+            $relative = [System.IO.Path]::GetRelativePath($source, $_.FullName)
             $first = ($relative -split '[\\/]')[0]
             if ($excluded -contains $first) { return }
             $destination = Join-Path $repair $relative
@@ -149,7 +149,7 @@ jobs:
             Copy-Item -LiteralPath $_.FullName -Destination $destination -Force
           }
           @(
-            'RIPRISTINO COMPLETO PALLAMANO WINDOWS - RUN 41'
+            'RIPRISTINO COMPLETO PALLAMANO WINDOWS - RUN ${{ github.run_number }}'
             'Chiudere Pallamano prima di procedere.'
             'Estrarre TUTTO il contenuto di questo ZIP nella cartella che contiene Pallamano.exe e consentire la sovrascrittura.'
             'Il pacchetto sostituisce integralmente i file applicativi e wwwroot con una build coerente.'
