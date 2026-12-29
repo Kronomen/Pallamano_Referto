@@ -167,7 +167,12 @@ public sealed class ArchiveService(IJSRuntime js)
         if (!IsLoaded || !string.IsNullOrWhiteSpace(LoadError))
             throw new InvalidOperationException("Importazione bloccata: l'archivio non è stato caricato correttamente.");
 
-        var seasonName = string.IsNullOrWhiteSpace(import.Season) ? "2026/2027" : import.Season.Trim();
+        // La stagione deve provenire dal foglio Gara del modello Excel: non assegnare
+        // mai una stagione fissa, perché importerebbe le rose nell'anno sbagliato.
+        if (string.IsNullOrWhiteSpace(import.Season))
+            throw new InvalidOperationException("Nel foglio Gara del file Excel non è stata trovata la stagione sportiva. Completa il campo stagione e ripeti l'importazione.");
+
+        var seasonName = import.Season.Trim();
         var season = Data.Seasons.FirstOrDefault(x => Same(x.Name, seasonName));
         if (season is null)
         {
