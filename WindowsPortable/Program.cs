@@ -32,6 +32,23 @@ internal static class Program
         }
         finally
         {
+            // Crea una copia anche alla chiusura: conserva le ultime modifiche
+            // effettuate durante la sessione, senza impedire l'uscita in caso di errore.
+            try
+            {
+                CreateStartupBackupAsync(databasePath, backupDirectory).GetAwaiter().GetResult();
+            }
+            catch (Exception ex)
+            {
+                try
+                {
+                    File.WriteAllText(
+                        Path.Combine(root, "backup-chiusura.log"),
+                        $"Backup finale non riuscito: {DateTimeOffset.Now:O}{Environment.NewLine}{ex}");
+                }
+                catch { }
+            }
+
             Task.Run(async () =>
             {
                 await host.App.StopAsync();
