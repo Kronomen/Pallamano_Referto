@@ -66,6 +66,11 @@ public sealed class ArchiveService(IJSRuntime js)
         if (database.Championships is null || database.Seasons is null ||
             database.Teams is null || database.People is null || database.TeamEntries is null)
             throw new InvalidDataException($"{source}: struttura incompleta (uno o più elenchi risultano null). I dati esistenti non sono stati modificati.");
+
+        if (database.Championships.Any(x => x is null) || database.Seasons.Any(x => x is null) ||
+            database.Teams.Any(x => x is null) || database.People.Any(x => x is null) ||
+            database.TeamEntries.Any(x => x is null))
+            throw new InvalidDataException($"{source}: contiene record null o incompleti. I dati esistenti non sono stati modificati.");
     }
 
     private void UpgradeSchema()
@@ -164,6 +169,9 @@ public sealed class ArchiveService(IJSRuntime js)
 
     public async Task ImportWorkbookAsync(ArchiveWorkbookImport import)
     {
+        if (!IsLoaded || !string.IsNullOrWhiteSpace(LoadError))
+            throw new InvalidOperationException("Importazione bloccata: l'archivio non è stato caricato correttamente.");
+
         var seasonName = string.IsNullOrWhiteSpace(import.Season) ? "2026/2027" : import.Season.Trim();
         var season = Data.Seasons.FirstOrDefault(x => Same(x.Name, seasonName));
         if (season is null)
