@@ -16,7 +16,7 @@ Il progetto attuale è una Blazor WebAssembly statica pubblicata su GitHub Pages
 
 ## Importazione Excel
 
-La funzione importa i fogli `Squadre` e `Giocatori Dirigenti` del modello `.xlsm` e legge la stagione dal foglio `Gara`. I campionati vengono individuati dalle intestazioni del modello; l'elenco non è limitato ai tre campionati iniziali. Le anagrafiche già presenti vengono riutilizzate per ridurre i duplicati.
+La funzione importa i fogli `Squadre` e `Giocatori Dirigenti` del modello `.xlsm` e legge la stagione dal foglio `Gara`. Se la stagione non è presente, l’importazione viene interrotta senza assegnare un anno predefinito. I campionati vengono individuati dalle intestazioni del modello; l'elenco non è limitato ai tre campionati iniziali. Le anagrafiche già presenti vengono riutilizzate per ridurre i duplicati.
 
 ## Prima fase
 
