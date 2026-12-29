@@ -20,15 +20,19 @@ internal sealed class MainForm : Form
 
     private async void OnShown(object? sender, EventArgs e)
     {
+        var stage = "inizializzazione";
         try
         {
+            stage = "preparazione cartella WebView2";
             var browserData = Path.Combine(AppContext.BaseDirectory, "DatiBrowser");
             Directory.CreateDirectory(browserData);
             var fixedRuntime = Path.Combine(AppContext.BaseDirectory, "WebView2Runtime");
             var browserExecutableFolder = Directory.Exists(fixedRuntime) ? fixedRuntime : null;
+            stage = $"creazione ambiente WebView2 (thread {Environment.CurrentManagedThreadId}, apartment {Thread.CurrentThread.GetApartmentState()}, runtime {browserExecutableFolder ?? "predefinito"})";
             var environment = await CoreWebView2Environment.CreateAsync(
                 browserExecutableFolder: browserExecutableFolder,
                 userDataFolder: browserData);
+            stage = $"inizializzazione controllo WebView2 (thread {Environment.CurrentManagedThreadId}, apartment {Thread.CurrentThread.GetApartmentState()})";
             await browser.EnsureCoreWebView2Async(environment);
             browser.CoreWebView2.Settings.AreDefaultContextMenusEnabled = true;
             browser.CoreWebView2.Settings.IsStatusBarEnabled = false;
@@ -50,6 +54,7 @@ internal sealed class MainForm : Form
                 args.Handled = true;
                 _ = OpenLocalWindowAsync(environment, args.Uri);
             };
+            stage = "apertura applicazione locale";
             browser.Source = new Uri(startAddress);
         }
         catch (WebView2RuntimeNotFoundException)
@@ -64,7 +69,9 @@ internal sealed class MainForm : Form
         }
         catch (Exception ex)
         {
-            MessageBox.Show($"Avvio non riuscito: {ex.Message}", "Pallamano Referto",
+            var details = $"Fase: {stage}{Environment.NewLine}Thread: {Environment.CurrentManagedThreadId}{Environment.NewLine}Apartment: {Thread.CurrentThread.GetApartmentState()}{Environment.NewLine}{Environment.NewLine}{ex}";
+            try { File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "avvio-pallamano.log"), details); } catch { }
+            MessageBox.Show($"Avvio non riuscito durante: {stage}{Environment.NewLine}{ex.Message}{Environment.NewLine}{Environment.NewLine}Dettagli salvati in avvio-pallamano.log", "Pallamano Referto",
                 MessageBoxButtons.OK, MessageBoxIcon.Error);
             Close();
         }
