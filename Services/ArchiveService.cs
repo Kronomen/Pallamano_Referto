@@ -24,6 +24,7 @@ public sealed class ArchiveService(IJSRuntime js)
             {
                 Data = JsonSerializer.Deserialize<ArchiveDatabase>(json, JsonOptions)
                     ?? throw new InvalidDataException("L'archivio locale è vuoto o non valido.");
+                ValidateCollections(Data, "L'archivio locale");
             }
             else
             {
@@ -56,6 +57,16 @@ public sealed class ArchiveService(IJSRuntime js)
         await SaveAsync();
     }
 
+
+    private static void ValidateCollections(ArchiveDatabase database, string source)
+    {
+        // Un campo assente in un vecchio schema conserva l'elenco inizializzato
+        // dal modello; un campo esplicitamente null indica invece un archivio
+        // incompleto/corrotto e non deve essere trasformato in un elenco vuoto.
+        if (database.Championships is null || database.Seasons is null ||
+            database.Teams is null || database.People is null || database.TeamEntries is null)
+            throw new InvalidDataException($"{source}: struttura incompleta (uno o più elenchi risultano null). I dati esistenti non sono stati modificati.");
+    }
 
     private void UpgradeSchema()
     {
@@ -99,11 +110,7 @@ public sealed class ArchiveService(IJSRuntime js)
     {
         var imported = JsonSerializer.Deserialize<ArchiveDatabase>(json, JsonOptions)
             ?? throw new InvalidOperationException("Il file JSON non contiene un archivio valido.");
-        imported.Championships ??= [];
-        imported.Seasons ??= [];
-        imported.Teams ??= [];
-        imported.People ??= [];
-        imported.TeamEntries ??= [];
+        ValidateCollections(imported, "Il file JSON selezionato");
         if (imported.SchemaVersion < 2)
         {
             foreach (var entry in imported.TeamEntries.Where(x => x.EntryType != "TEAM")) entry.IsSelected = false;
@@ -127,11 +134,7 @@ public sealed class ArchiveService(IJSRuntime js)
         if (restored is null)
             throw new InvalidDataException("La copia di sicurezza non contiene un archivio valido.");
 
-        restored.Championships ??= [];
-        restored.Seasons ??= [];
-        restored.Teams ??= [];
-        restored.People ??= [];
-        restored.TeamEntries ??= [];
+        ValidateCollections(restored, "La copia di sicurezza");
         if (restored.Championships.Count == 0 && restored.Teams.Count == 0 && restored.People.Count == 0)
             throw new InvalidDataException("La copia di sicurezza risulta vuota. L'archivio corrente non è stato modificato.");
 
