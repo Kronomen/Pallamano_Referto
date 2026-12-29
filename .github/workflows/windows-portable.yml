@@ -93,7 +93,7 @@ jobs:
             $baseFiles[$relative] = $_
           }
           Get-ChildItem -Path $source -File -Recurse | ForEach-Object {
-            $relative = $_.FullName.Substring($source.Length).TrimStart([char]92,[char]47)
+            $relative = ($_.FullName.Substring($source.Length) -replace '^[\\/]+','')
             $first = ($relative -split '[\\/]')[0]
             if ($excluded -contains $first) { return }
             $oldFile = $baseFiles[$relative]
