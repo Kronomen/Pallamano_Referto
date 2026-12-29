@@ -67,6 +67,17 @@ public sealed class ArchiveService(IJSRuntime js)
             database.TeamEntries.Any(x => x is null))
             throw new InvalidDataException($"{source}: contiene record null o incompleti. I dati esistenti non sono stati modificati.");
 
+        // Gli identificativi sono le chiavi dei collegamenti: devono essere presenti
+        // e univoci prima di costruire gli insiemi usati per validare le associazioni.
+        ValidateIds(database.Championships.Select(x => x.Id), "campionati", source);
+        ValidateIds(database.Seasons.Select(x => x.Id), "stagioni", source);
+        ValidateIds(database.Teams.Select(x => x.Id), "squadre", source);
+        ValidateIds(database.People.Select(x => x.Id), "persone", source);
+        ValidateIds(database.TeamEntries.Select(x => x.Id), "iscrizioni", source);
+
+        if (database.People.Any(x => x.PersonType is not ("PLAYER" or "OFFICIAL")))
+            throw new InvalidDataException($"{source}: contiene una persona con tipo non riconosciuto.");
+
         // Verifica i collegamenti prima di caricare o sostituire un archivio:
         // una voce orfana renderebbe incoerenti le rose e le iscrizioni.
         var championshipIds = database.Championships.Select(x => x.Id).ToHashSet(StringComparer.Ordinal);
@@ -96,6 +107,14 @@ public sealed class ArchiveService(IJSRuntime js)
             else
                 throw new InvalidDataException($"{source}: un'associazione atleta/dirigente richiama una persona inesistente o ha un tipo non valido.");
         }
+    }
+
+    private static void ValidateIds(IEnumerable<string> ids, string collectionName, string source)
+    {
+        var values = ids.ToList();
+        if (values.Any(string.IsNullOrWhiteSpace) ||
+            values.Distinct(StringComparer.Ordinal).Count() != values.Count)
+            throw new InvalidDataException($"{source}: gli identificativi di {collectionName} sono mancanti o duplicati. I dati esistenti non sono stati modificati.");
     }
 
     private void UpgradeSchema()
