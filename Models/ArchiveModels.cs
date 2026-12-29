@@ -23,8 +23,11 @@ public sealed class ArchiveSeason
 {
     public string Id { get; set; } = Guid.NewGuid().ToString("N");
     public string Name { get; set; } = "";
-    public DateOnly StartDate { get; set; } = new(2026, 7, 1);
-    public DateOnly EndDate { get; set; } = new(2027, 6, 30);
+    private static DateOnly DefaultSeasonStart => DateOnly.FromDateTime(DateTime.Today).Month >= 7
+        ? new DateOnly(DateTime.Today.Year, 7, 1)
+        : new DateOnly(DateTime.Today.Year - 1, 7, 1);
+    public DateOnly StartDate { get; set; } = DefaultSeasonStart;
+    public DateOnly EndDate { get; set; } = DefaultSeasonStart.AddYears(1).AddDays(-1);
     public bool IsActive { get; set; } = true;
 }
 
