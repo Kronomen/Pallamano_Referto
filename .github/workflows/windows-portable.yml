@@ -141,7 +141,7 @@ jobs:
           New-Item -ItemType Directory -Force -Path $repair | Out-Null
           $excluded = @('Archivi','Backup','DatiBrowser','WebView2Runtime')
           Get-ChildItem -Path $source -File -Recurse | ForEach-Object {
-            $relative = $_.FullName.Substring($source.Length).TrimStart('\\','/')
+            $relative = $_.FullName.Substring($source.Length).TrimStart([char[]]@('\\','/'))
             $first = ($relative -split '[\\/]')[0]
             if ($excluded -contains $first) { return }
             $destination = Join-Path $repair $relative
