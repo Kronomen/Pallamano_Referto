@@ -66,6 +66,36 @@ public sealed class ArchiveService(IJSRuntime js)
             database.Teams.Any(x => x is null) || database.People.Any(x => x is null) ||
             database.TeamEntries.Any(x => x is null))
             throw new InvalidDataException($"{source}: contiene record null o incompleti. I dati esistenti non sono stati modificati.");
+
+        // Verifica i collegamenti prima di caricare o sostituire un archivio:
+        // una voce orfana renderebbe incoerenti le rose e le iscrizioni.
+        var championshipIds = database.Championships.Select(x => x.Id).ToHashSet(StringComparer.Ordinal);
+        var seasonIds = database.Seasons.Select(x => x.Id).ToHashSet(StringComparer.Ordinal);
+        var teamIds = database.Teams.Select(x => x.Id).ToHashSet(StringComparer.Ordinal);
+        var personIds = database.People.Select(x => x.Id).ToHashSet(StringComparer.Ordinal);
+
+        foreach (var entry in database.TeamEntries)
+        {
+            if (string.IsNullOrWhiteSpace(entry.TeamId) || !teamIds.Contains(entry.TeamId) ||
+                string.IsNullOrWhiteSpace(entry.ChampionshipId) || !championshipIds.Contains(entry.ChampionshipId) ||
+                string.IsNullOrWhiteSpace(entry.SeasonId) || !seasonIds.Contains(entry.SeasonId))
+                throw new InvalidDataException($"{source}: un'iscrizione richiama una squadra, un campionato o una stagione inesistente. I dati non sono stati modificati.");
+
+            if (entry.EntryType == "TEAM")
+            {
+                if (!string.IsNullOrWhiteSpace(entry.PersonId))
+                    throw new InvalidDataException($"{source}: un'iscrizione squadra contiene un riferimento persona non valido.");
+            }
+            else if ((entry.EntryType == "PLAYER" || entry.EntryType == "OFFICIAL") &&
+                     !string.IsNullOrWhiteSpace(entry.PersonId) && personIds.Contains(entry.PersonId))
+            {
+                var person = database.People.First(x => x.Id == entry.PersonId);
+                if (person.PersonType != entry.EntryType)
+                    throw new InvalidDataException($"{source}: il tipo di una persona non corrisponde alla relativa iscrizione.");
+            }
+            else
+                throw new InvalidDataException($"{source}: un'associazione atleta/dirigente richiama una persona inesistente o ha un tipo non valido.");
+        }
     }
 
     private void UpgradeSchema()
