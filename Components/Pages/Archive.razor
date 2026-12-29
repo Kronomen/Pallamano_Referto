@@ -180,10 +180,10 @@
                 <div class="archive-note"><strong>Importa archivio da file JSON</strong><p>La sostituzione crea prima una copia di sicurezza dell'archivio attuale. Seleziona un file JSON esportato da Referto Pallamano.</p><InputFile OnChange="ImportArchiveJson" accept=".json,application/json" /></div>
                 <div class="archive-note"><strong>Ripristina ultima copia di sicurezza</strong><p>Ripristina la copia salvata automaticamente prima dell'ultima importazione.</p><button class="archive-small" @onclick="RestoreBackup">RIPRISTINA BACKUP</button></div>
                 @if (!string.IsNullOrWhiteSpace(ImportMessage)) { <div class="archive-message">@ImportMessage</div> }
-                <div class="archive-note"><strong>Attenzione</strong><p>L'archivio è memorizzato nel browser e nel dispositivo in uso. Per trasferirlo su un altro dispositivo, esporta il JSON e importalo anche lì. Il caricamento di una nuova versione del sito non aggiorna automaticamente i dati locali.</p></div>
+                <div class="archive-note"><strong>Attenzione</strong><p>L'archivio è conservato localmente sul dispositivo in uso (nel programma Windows tramite database SQLite; nel sito tramite archivio locale del browser). Per trasferirlo su un altro dispositivo, esporta il JSON e importalo anche lì. L'aggiornamento del programma o del sito non modifica automaticamente i dati dell'archivio.</p></div>
             </section>
         }
-        <footer class="archive-footer"><span>Archivio locale del browser · salvataggio automatico dopo le modifiche</span><button class="archive-small" @onclick="ExportBackup">ESPORTA ARCHIVIO JSON</button></footer>
+        <footer class="archive-footer"><span>Archivio locale del dispositivo · salvataggio automatico dopo le modifiche</span><button class="archive-small" @onclick="ExportBackup">ESPORTA ARCHIVIO JSON</button></footer>
     }
 </div>
 
