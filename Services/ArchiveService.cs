@@ -44,14 +44,9 @@ public sealed class ArchiveService(IJSRuntime js)
             return;
         }
         UpgradeSchema();
-        if (Data.Seasons.Count == 0)
-            Data.Seasons.Add(new ArchiveSeason { Name = "2026/2027", StartDate = new DateOnly(2026, 7, 1), EndDate = new DateOnly(2027, 6, 30), IsActive = true });
-        if (Data.Championships.Count == 0)
-        {
-            Data.Championships.Add(new ArchiveChampionship { Name = "Serie A1 Femminile", Category = "Senior", Gender = "Femminile" });
-            Data.Championships.Add(new ArchiveChampionship { Name = "Serie B Maschile", Category = "Senior", Gender = "Maschile" });
-            Data.Championships.Add(new ArchiveChampionship { Name = "Serie Giovanile", Category = "Giovanile", Gender = "" });
-        }
+        // Non reinserire stagioni o campionati predefiniti quando l'utente
+        // ha legittimamente svuotato gli elenchi: i dati restano interamente
+        // configurabili e l'archivio rispecchia esattamente le scelte salvate.
         IsLoaded = true;
         LoadError = null;
         await SaveAsync();
