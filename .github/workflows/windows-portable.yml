@@ -133,6 +133,39 @@ jobs:
           if ($changed -eq 0) { throw 'No changed application files were found; refusing to publish an empty update.' }
           Write-Host "Update files: $changed; bytes: $totalBytes"
 
+      - name: Create complete application repair package
+        shell: pwsh
+        run: |
+          $source = (Resolve-Path 'artifacts/Pallamano-Windows').Path
+          $repair = Join-Path $PWD 'artifacts/Pallamano-Ripristino-Completo'
+          New-Item -ItemType Directory -Force -Path $repair | Out-Null
+          $excluded = @('Archivi','Backup','DatiBrowser','WebView2Runtime')
+          Get-ChildItem -Path $source -File -Recurse | ForEach-Object {
+            $relative = $_.FullName.Substring($source.Length).TrimStart('\\','/')
+            $first = ($relative -split '[\\/]')[0]
+            if ($excluded -contains $first) { return }
+            $destination = Join-Path $repair $relative
+            New-Item -ItemType Directory -Force -Path (Split-Path $destination) | Out-Null
+            Copy-Item -LiteralPath $_.FullName -Destination $destination -Force
+          }
+          @(
+            'RIPRISTINO COMPLETO PALLAMANO WINDOWS - RUN 41'
+            'Chiudere Pallamano prima di procedere.'
+            'Estrarre TUTTO il contenuto di questo ZIP nella cartella che contiene Pallamano.exe e consentire la sovrascrittura.'
+            'Il pacchetto sostituisce integralmente i file applicativi e wwwroot con una build coerente.'
+            'NON eliminare né sovrascrivere Archivi, Backup, DatiBrowser e WebView2Runtime.'
+            'Gli archivi e i dati locali rimangono invariati.'
+            'Build self-contained Windows x64.'
+          ) | Set-Content -Path (Join-Path $repair 'ISTRUZIONI-RIPRISTINO.txt') -Encoding UTF8
+
+      - name: Upload complete application repair package
+        uses: actions/upload-artifact@v4
+        with:
+          name: Pallamano-Ripristino-Completo-Run${{ github.run_number }}
+          path: artifacts/Pallamano-Ripristino-Completo/**
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Upload cumulative update package
         uses: actions/upload-artifact@v4
         with:
