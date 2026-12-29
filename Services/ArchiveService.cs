@@ -119,9 +119,14 @@ public sealed class ArchiveService(IJSRuntime js)
         if (imported.Championships.Count == 0 && imported.Teams.Count == 0 && imported.People.Count == 0)
             throw new InvalidOperationException("L'archivio selezionato è vuoto. L'archivio attuale non è stato modificato.");
 
-        await CreateBackupAsync();
+        // Se l'archivio corrente non è stato caricato, non sovrascrivere
+        // il backup esistente con lo stato vuoto/iniziale: può essere l'unica
+        // copia recuperabile dei dati precedenti.
+        if (IsLoaded && string.IsNullOrWhiteSpace(LoadError))
+            await CreateBackupAsync();
         Data = imported;
         IsLoaded = true;
+        LoadError = null;
         await SaveAsync();
     }
 
