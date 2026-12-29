@@ -841,6 +841,11 @@
     private async Task OpenManualConfiguration()
     {
         await Archivio.InitializeAsync();
+        if (!Archivio.IsLoaded)
+        {
+            await JS.InvokeVoidAsync("alert", Archivio.LoadError ?? "Archivio non disponibile. Apri la sezione Archivio per tentare il ripristino dei dati.");
+            return;
+        }
         var championship = Archivio.Data.Championships.FirstOrDefault(x => ArchiveService.Same(x.Name, Game.State.Championship));
         ArchiveSelectedChampionshipId = championship?.Id ?? Archivio.Data.Championships.FirstOrDefault(x => x.IsActive)?.Id ?? "";
         var season = Archivio.Data.Seasons.FirstOrDefault(x => ArchiveService.Same(x.Name, Game.State.Season));
