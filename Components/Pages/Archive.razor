@@ -393,7 +393,7 @@
         CancelEntryEdit(); ImportMessage = "Associazione salvata."; await Archivio.SaveAsync();
     }
 
-    private static string NormalizeRosterName(string value) => Regex.Replace(value.Trim().ToUpperInvariant(), @"\\s+", " ");
+    private static string NormalizeRosterName(string value) => Regex.Replace(value.Trim().ToUpperInvariant(), @"\s+", " ");
     private async Task ImportPdfRoster(InputFileChangeEventArgs e)
     {
         ClearPdfPreview();
@@ -403,30 +403,30 @@
             using var stream = e.File.OpenReadStream(20 * 1024 * 1024);
             using var ms = new MemoryStream(); await stream.CopyToAsync(ms);
             using var pdf = PdfDocument.Open(ms);
-            var text = string.Join("\\n", pdf.GetPages().Select(p => p.Text));
-            var seasonMatch = Regex.Match(text, @"Stagione\\s*:\\s*(\\d{4})\\s*[/\\-]\\s*(\\d{4})", RegexOptions.IgnoreCase);
+            var text = string.Join("\n", pdf.GetPages().Select(p => p.Text));
+            var seasonMatch = Regex.Match(text, @"Stagione\s*:\s*(\d{4})\s*[/\-]\s*(\d{4})", RegexOptions.IgnoreCase);
             if (!seasonMatch.Success) throw new InvalidDataException("Stagione sportiva non riconosciuta nel referto.");
             PdfSeason = seasonMatch.Groups[1].Value + "/" + seasonMatch.Groups[2].Value;
-            var firstLine = text.Split('\\n').Select(x => x.Trim()).FirstOrDefault(x => x.Length > 0) ?? "";
-            var championshipMatch = Regex.Match(text, @"(?m)^\\s*(Serie\\s+[^\\r\\n]+?)\\s+Stagione\\s*:", RegexOptions.IgnoreCase);
+            var firstLine = text.Split('\n').Select(x => x.Trim()).FirstOrDefault(x => x.Length > 0) ?? "";
+            var championshipMatch = Regex.Match(text, @"(?m)^\s*(Serie\s+[^\r\n]+?)\s+Stagione\s*:", RegexOptions.IgnoreCase);
             PdfChampionship = championshipMatch.Success ? championshipMatch.Groups[1].Value.Trim() : firstLine;
             string currentTeam = "";
-            foreach (var raw in text.Split('\\n'))
+            foreach (var raw in text.Split('\n'))
             {
                 var line = raw.TrimEnd();
-                var teamMatch = Regex.Match(line, @"^\\s*([AB])\\s{2,}(.+?)\\s*$");
+                var teamMatch = Regex.Match(line, @"^\s*([AB])\s{2,}(.+?)\s*$");
                 if (teamMatch.Success && !Regex.IsMatch(teamMatch.Groups[2].Value, @"^Cognome", RegexOptions.IgnoreCase))
                 {
-                    var candidate = Regex.Replace(teamMatch.Groups[2].Value, @"\\s{2,}.*$", "").Trim();
+                    var candidate = Regex.Replace(teamMatch.Groups[2].Value, @"\s{2,}.*$", "").Trim();
                     if (candidate.Length > 2 && !candidate.Equals("A", StringComparison.OrdinalIgnoreCase)) { currentTeam = candidate; continue; }
                 }
-                var official = Regex.Match(line, @"^\\s*UFF\\.([A-E])\\s+([A-ZÀ-Ü][A-ZÀ-Ü'’\\- ]+?)\\s*$", RegexOptions.IgnoreCase);
+                var official = Regex.Match(line, @"^\s*UFF\.([A-E])\s+([A-ZÀ-Ü][A-ZÀ-Ü'’\- ]+?)\s*$", RegexOptions.IgnoreCase);
                 if (official.Success && !string.IsNullOrWhiteSpace(currentTeam))
                 {
                     PdfRows.Add(new PdfRosterRow { TeamName = currentTeam, Name = NormalizeRosterName(official.Groups[2].Value), PersonType = "OFFICIAL", Code = official.Groups[1].Value.ToUpperInvariant() });
                     continue;
                 }
-                var player = Regex.Match(line, @"^\\s*(\\d{1,2})\\s+([A-ZÀ-Ü][A-ZÀ-Ü'’\\- ]+?)(?:\\s{2,}.*)?$", RegexOptions.IgnoreCase);
+                var player = Regex.Match(line, @"^\s*(\d{1,2})\s+([A-ZÀ-Ü][A-ZÀ-Ü'’\- ]+?)(?:\s{2,}.*)?$", RegexOptions.IgnoreCase);
                 if (player.Success && !string.IsNullOrWhiteSpace(currentTeam))
                 {
                     var number = int.Parse(player.Groups[1].Value);
