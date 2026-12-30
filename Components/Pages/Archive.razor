@@ -420,13 +420,14 @@
                 var line = raw.TrimEnd();
                 // Intestazione squadra: la denominazione è la prima sequenza di testo
                 // dopo A/B; le colonne del tabellone a destra vengono ignorate.
-                var teamMatch = Regex.Match(line,
-                    @"^\s*([AB])\s+([A-ZÀ-Ü][A-ZÀ-Ü'’.\-]*(?:\s+[A-ZÀ-Ü][A-ZÀ-Ü'’.\-]*)*)\s{2,}",
-                    RegexOptions.IgnoreCase);
+                var teamMatch = Regex.Match(line, @"^\s*([AB])\s{2,}(.+?)\s*$");
                 if (teamMatch.Success)
                 {
-                    var candidate = Regex.Replace(teamMatch.Groups[2].Value.Trim(), @"\s+", " ");
-                    if (candidate.Length > 2 && !Regex.IsMatch(candidate, @"^(N°|COGNOME)$", RegexOptions.IgnoreCase))
+                    var candidate = teamMatch.Groups[2].Value.Trim();
+                    candidate = Regex.Replace(candidate, @"\s{2,}[AB]\s+[AB]\s*$", "");
+                    candidate = Regex.Replace(candidate, @"\s+", " ").Trim();
+                    if (candidate.Length > 2 && Regex.IsMatch(candidate, @"^[A-ZÀ-Ü][A-ZÀ-Ü'’ .-]+$", RegexOptions.IgnoreCase)
+                        && !Regex.IsMatch(candidate, @"^(N°|COGNOME E NOME)$", RegexOptions.IgnoreCase))
                     {
                         currentTeam = candidate;
                         continue;
