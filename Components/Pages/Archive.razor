@@ -145,7 +145,7 @@
                     <label>Filtra numero / lettera<input @bind="EntryNumber" placeholder="Numero atleta o lettera A-E" /></label>
                     <label>Mostra<select @bind="EntryFilter"><option value="ALL">Tutti</option><option value="PLAYER_MISSING">Atleti senza numero</option><option value="OFFICIAL_MISSING">Dirigenti senza lettera</option></select></label>
                     <label>Persona<select @bind="EntryPersonId"><option value="">Seleziona persona</option>@foreach (var x in FilteredEntryPeople) { <option value="@x.Id">@x.FullName — @(x.PersonType == "PLAYER" ? "Atleta" : "Dirigente")</option> }</select></label>
-                    <label>Squadra<select @bind="EntryTeamId"><option value="">Seleziona squadra</option>@foreach (var x in Archivio.Data.Teams.Where(x => x.IsActive).OrderBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase)) { <option value="@x.Id">@x.Name</option> }</select></label>
+                    <label>Squadra<select @bind="EntryTeamId" @bind:after="OnEntryTeamChanged"><option value="">Seleziona squadra</option>@foreach (var x in Archivio.Data.Teams.Where(x => x.IsActive).OrderBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase)) { <option value="@x.Id">@x.Name</option> }</select></label>
                     <label>Campionato<select @bind="EntryChampionshipId"><option value="">Seleziona campionato</option>@foreach (var x in Archivio.Data.Championships.Where(x => x.IsActive)) { <option value="@x.Id">@x.Name</option> }</select></label>
                     <label>Stagione<select @bind="EntrySeasonId"><option value="">Seleziona stagione</option>@foreach (var x in Archivio.Data.Seasons.Where(x => x.IsActive)) { <option value="@x.Id">@x.Name</option> }</select></label>
                     <label>@(PersonTypeForEntry == "PLAYER" ? "Numero maglia" : "Lettera dirigente")<input @bind="EntryNumber" placeholder="Numero / A-E (facoltativo)" /></label>
@@ -236,6 +236,8 @@
         {
             var value = EntryNumber.Trim().ToUpperInvariant();
             IEnumerable<ArchivePerson> people = Archivio.Data.People.Where(x => x.IsActive);
+            if (!string.IsNullOrWhiteSpace(EntryTeamId))
+                people = people.Where(p => Archivio.Data.TeamEntries.Any(e => e.PersonId == p.Id && e.TeamId == EntryTeamId && e.IsActive && e.EntryType != "TEAM"));
             if (EntryFilter == "PLAYER_MISSING")
                 people = people.Where(p => p.PersonType == "PLAYER" && !Archivio.Data.TeamEntries.Any(e => e.PersonId == p.Id && e.IsActive && e.EntryType == "PLAYER" && !string.IsNullOrWhiteSpace(e.ShirtNumber)));
             else if (EntryFilter == "OFFICIAL_MISSING")
@@ -252,6 +254,11 @@
 
     protected override async Task OnInitializedAsync() => await Archivio.InitializeAsync();
     private void SetTab(string value) => Tab = value;
+    private void OnEntryTeamChanged()
+    {
+        if (!string.IsNullOrWhiteSpace(EntryPersonId) && !FilteredEntryPeople.Any(p => p.Id == EntryPersonId))
+            EntryPersonId = "";
+    }
     private void BackToMatch() => Nav.NavigateTo("/");
     private async Task ExitApplication() { try { await JS.InvokeVoidAsync("chiudiApplicazione"); } catch { } }
 
