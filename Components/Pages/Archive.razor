@@ -142,7 +142,7 @@
                     <button class="archive-primary" @onclick="AddPerson">+ AGGIUNGI PERSONA</button>
                 </div>
                 <div class="archive-form-grid registration-form">
-                    <label>Persona<select @bind="EntryPersonId"><option value="">Seleziona persona</option>@foreach (var x in Archivio.Data.People.Where(x => x.IsActive && (string.IsNullOrWhiteSpace(EntryNumber) || (x.PersonType == "PLAYER" && PersonTypeForEntry == "PLAYER") || (x.PersonType == "OFFICIAL" && PersonTypeForEntry == "OFFICIAL"))).OrderBy(x => x.FullName, StringComparer.CurrentCultureIgnoreCase)) { <option value="@x.Id">@x.FullName — @(x.PersonType == "PLAYER" ? "Atleta" : "Dirigente")</option> }</select></label>
+                    <label>Persona<select @bind="EntryPersonId"><option value="">Seleziona persona</option>@foreach (var x in FilteredEntryPeople) { <option value="@x.Id">@x.FullName — @(x.PersonType == "PLAYER" ? "Atleta" : "Dirigente")</option> }</select></label>
                     <label>Squadra<select @bind="EntryTeamId"><option value="">Seleziona squadra</option>@foreach (var x in Archivio.Data.Teams.Where(x => x.IsActive).OrderBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase)) { <option value="@x.Id">@x.Name</option> }</select></label>
                     <label>Campionato<select @bind="EntryChampionshipId"><option value="">Seleziona campionato</option>@foreach (var x in Archivio.Data.Championships) { <option value="@x.Id">@x.Name</option> }</select></label>
                     <label>Stagione<select @bind="EntrySeasonId"><option value="">Seleziona stagione</option>@foreach (var x in Archivio.Data.Seasons) { <option value="@x.Id">@x.Name</option> }</select></label>
@@ -199,6 +199,22 @@
     private string TeamRegistrationTeamId = ""; private string TeamRegistrationChampionshipId = ""; private string TeamRegistrationSeasonId = "";
     private string EntryPersonId = ""; private string EntryTeamId = ""; private string EntryChampionshipId = ""; private string EntrySeasonId = ""; private string EntryNumber = "";
     private string PersonTypeForEntry => Archivio.Data.People.FirstOrDefault(x => x.Id == EntryPersonId)?.PersonType ?? "PLAYER";
+    private IEnumerable<ArchivePerson> FilteredEntryPeople
+    {
+        get
+        {
+            var value = EntryNumber.Trim().ToUpperInvariant();
+            var people = Archivio.Data.People.Where(x => x.IsActive);
+            if (!string.IsNullOrEmpty(value))
+            {
+                var matchingIds = Archivio.Data.TeamEntries
+                    .Where(x => x.IsActive && (x.ShirtNumber == value || x.OfficialLetter.Equals(value, StringComparison.OrdinalIgnoreCase)))
+                    .Select(x => x.PersonId).ToHashSet(StringComparer.Ordinal);
+                people = people.Where(x => matchingIds.Contains(x.Id));
+            }
+            return people.OrderBy(x => x.FullName, StringComparer.CurrentCultureIgnoreCase);
+        }
+    }
     private string ImportMessage = "";
     private string DeleteMessage = "";
 
