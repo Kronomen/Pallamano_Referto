@@ -1,5 +1,7 @@
 @page "/archivio"
 @using System.Text.Json
+@using System.Text.RegularExpressions
+@using UglyToad.PdfPig
 @inject ArchiveService Archivio
 @inject IJSRuntime JS
 @inject NavigationManager Nav
@@ -178,6 +180,19 @@
             <section class="archive-card import-card">
                 <div class="archive-card-title"><div><h2>Importazione del modello Excel</h2><p>Importa gli elenchi già presenti nei tre fogli del file .xlsm, mantenendo le anagrafiche riutilizzabili.</p></div><span class="archive-excel">XLSM</span></div>
                 <div class="archive-import-box"><div class="archive-import-icon">⇧</div><div><strong>Seleziona il modello Excel</strong><p>File supportati: .xlsm, .xlsx e .xls. Verranno letti i fogli «Squadre» e «Giocatori Dirigenti»; il foglio «Gara» viene usato per ricavare la stagione di riferimento.</p><InputFile OnChange="ImportExcel" accept=".xlsm,.xlsx,.xls" /></div></div>
+                <div class="archive-note"><strong>Importa referto ufficiale PDF FIGH</strong><p>Legge le due squadre, i numeri degli atleti e le lettere UFF.A–UFF.E dei dirigenti. Prima mostra le corrispondenze e non modifica l'archivio finché non confermi.</p><InputFile OnChange="ImportPdfRoster" accept=".pdf,application/pdf" /></div>
+                @if (PdfRows.Count > 0)
+                {
+                    <div class="archive-note"><strong>Anteprima referto: @PdfChampionship · stagione @PdfSeason</strong><p>@PdfRows.Count nominativi rilevati · @PdfRows.Count(x => x.PersonType == "PLAYER") atleti · @PdfRows.Count(x => x.PersonType == "OFFICIAL") dirigenti</p>
+                    <div class="archive-list">
+                    @foreach (var row in PdfRows)
+                    {
+                        <div class="archive-list-row"><div class="archive-list-main"><strong>@row.TeamName</strong><small>@(row.PersonType == "PLAYER" ? "Atleta" : "Dirigente") · @row.Name · @(row.PersonType == "PLAYER" ? "N° " : "Lettera ")@row.Code</small></div></div>
+                    }
+                    </div>
+                    <button class="archive-primary" @onclick="ApplyPdfRoster">CONFERMA E AGGIORNA ARCHIVIO</button>
+                    <button class="archive-small" @onclick="ClearPdfPreview">ANNULLA</button></div>
+                }
                 @if (!string.IsNullOrWhiteSpace(ImportMessage)) { <div class="archive-message">@ImportMessage</div> }
                 <div class="archive-note"><strong>Come viene importato il modello</strong><ul><li>I campionati vengono creati dinamicamente in base ai nomi trovati nel foglio Squadre.</li><li>Le squadre vengono associate al rispettivo campionato.</li><li>Atleti e dirigenti vengono riconosciuti dai numeri di maglia e dalle lettere A–E.</li><li>Le anagrafiche già presenti vengono riutilizzate evitando duplicati.</li><li>La stagione viene letta dal foglio Gara; se manca, l’importazione viene interrotta con un messaggio e nessuna rosa viene caricata.</li></ul></div>
             </section>
@@ -252,6 +267,9 @@
             return people.OrderBy(x => x.FullName, StringComparer.CurrentCultureIgnoreCase);
         }
     }
+    private sealed class PdfRosterRow { public string TeamName { get; set; } = ""; public string Name { get; set; } = ""; public string PersonType { get; set; } = "PLAYER"; public string Code { get; set; } = ""; }
+    private List<PdfRosterRow> PdfRows = [];
+    private string PdfChampionship = ""; private string PdfSeason = "";
     private string ImportMessage = "";
     private string DeleteMessage = "";
 
@@ -373,6 +391,85 @@
         entry.PersonId = EntryPersonId; entry.TeamId = EntryTeamId; entry.ChampionshipId = EntryChampionshipId; entry.SeasonId = EntrySeasonId;
         entry.EntryType = isPlayer ? "PLAYER" : "OFFICIAL"; entry.ShirtNumber = isPlayer ? value : ""; entry.OfficialLetter = isPlayer ? "" : value;
         CancelEntryEdit(); ImportMessage = "Associazione salvata."; await Archivio.SaveAsync();
+    }
+
+    private static string NormalizeRosterName(string value) => Regex.Replace(value.Trim().ToUpperInvariant(), @"\\s+", " ");
+    private async Task ImportPdfRoster(InputFileChangeEventArgs e)
+    {
+        ClearPdfPreview();
+        ImportMessage = "Lettura del referto PDF in corso…";
+        try
+        {
+            using var stream = e.File.OpenReadStream(20 * 1024 * 1024);
+            using var ms = new MemoryStream(); await stream.CopyToAsync(ms);
+            using var pdf = PdfDocument.Open(ms);
+            var text = string.Join("\\n", pdf.GetPages().Select(p => p.Text));
+            var seasonMatch = Regex.Match(text, @"Stagione\\s*:\\s*(\\d{4})\\s*[/\\-]\\s*(\\d{4})", RegexOptions.IgnoreCase);
+            if (!seasonMatch.Success) throw new InvalidDataException("Stagione sportiva non riconosciuta nel referto.");
+            PdfSeason = seasonMatch.Groups[1].Value + "/" + seasonMatch.Groups[2].Value;
+            var firstLine = text.Split('\\n').Select(x => x.Trim()).FirstOrDefault(x => x.Length > 0) ?? "";
+            var championshipMatch = Regex.Match(text, @"(?m)^\\s*(Serie\\s+[^\\r\\n]+?)\\s+Stagione\\s*:", RegexOptions.IgnoreCase);
+            PdfChampionship = championshipMatch.Success ? championshipMatch.Groups[1].Value.Trim() : firstLine;
+            string currentTeam = "";
+            foreach (var raw in text.Split('\\n'))
+            {
+                var line = raw.TrimEnd();
+                var teamMatch = Regex.Match(line, @"^\\s*([AB])\\s{2,}(.+?)\\s*$");
+                if (teamMatch.Success && !Regex.IsMatch(teamMatch.Groups[2].Value, @"^Cognome", RegexOptions.IgnoreCase))
+                {
+                    var candidate = Regex.Replace(teamMatch.Groups[2].Value, @"\\s{2,}.*$", "").Trim();
+                    if (candidate.Length > 2 && !candidate.Equals("A", StringComparison.OrdinalIgnoreCase)) { currentTeam = candidate; continue; }
+                }
+                var official = Regex.Match(line, @"^\\s*UFF\\.([A-E])\\s+([A-ZÀ-Ü][A-ZÀ-Ü'’\\- ]+?)\\s*$", RegexOptions.IgnoreCase);
+                if (official.Success && !string.IsNullOrWhiteSpace(currentTeam))
+                {
+                    PdfRows.Add(new PdfRosterRow { TeamName = currentTeam, Name = NormalizeRosterName(official.Groups[2].Value), PersonType = "OFFICIAL", Code = official.Groups[1].Value.ToUpperInvariant() });
+                    continue;
+                }
+                var player = Regex.Match(line, @"^\\s*(\\d{1,2})\\s+([A-ZÀ-Ü][A-ZÀ-Ü'’\\- ]+?)(?:\\s{2,}.*)?$", RegexOptions.IgnoreCase);
+                if (player.Success && !string.IsNullOrWhiteSpace(currentTeam))
+                {
+                    var number = int.Parse(player.Groups[1].Value);
+                    var name = NormalizeRosterName(player.Groups[2].Value);
+                    if (number >= 0 && number <= 99 && name.Length > 2 && !name.Equals("COGNOME E NOME", StringComparison.OrdinalIgnoreCase))
+                        PdfRows.Add(new PdfRosterRow { TeamName = currentTeam, Name = name, PersonType = "PLAYER", Code = number.ToString() });
+                }
+            }
+            PdfRows = PdfRows.GroupBy(x => (x.TeamName, x.Name, x.PersonType)).Select(g => g.First()).ToList();
+            if (PdfRows.Count == 0) throw new InvalidDataException("Non sono stati riconosciuti atleti o dirigenti. Il PDF potrebbe essere una scansione non leggibile come testo.");
+            ImportMessage = $"Anteprima pronta: {PdfRows.Count} nominativi rilevati. Controlla l'elenco e conferma l'aggiornamento.";
+        }
+        catch (Exception ex) { ClearPdfPreview(); ImportMessage = "Lettura PDF non completata: " + ex.Message; }
+    }
+    private void ClearPdfPreview() { PdfRows.Clear(); PdfChampionship = PdfSeason = ""; }
+    private async Task ApplyPdfRoster()
+    {
+        if (PdfRows.Count == 0) return;
+        var season = Archivio.Data.Seasons.FirstOrDefault(x => ArchiveService.Same(x.Name, PdfSeason));
+        if (season is null) { season = new ArchiveSeason { Name = PdfSeason }; Archivio.Data.Seasons.Add(season); }
+        var championship = Archivio.Data.Championships.FirstOrDefault(x => ArchiveService.Same(x.Name, PdfChampionship));
+        if (championship is null) { championship = new ArchiveChampionship { Name = PdfChampionship }; Archivio.Data.Championships.Add(championship); }
+        int created = 0, updated = 0, ambiguous = 0;
+        foreach (var row in PdfRows)
+        {
+            var team = Archivio.Data.Teams.FirstOrDefault(x => ArchiveService.Same(x.Name, row.TeamName));
+            if (team is null) { team = new ArchiveTeam { Name = row.TeamName }; Archivio.Data.Teams.Add(team); }
+            if (!Archivio.Data.TeamEntries.Any(x => x.TeamId == team.Id && x.ChampionshipId == championship.Id && x.SeasonId == season.Id && x.EntryType == "TEAM"))
+                Archivio.Data.TeamEntries.Add(new ArchiveTeamEntry { TeamId = team.Id, ChampionshipId = championship.Id, SeasonId = season.Id, EntryType = "TEAM" });
+            var matches = Archivio.Data.People.Where(x => x.PersonType == row.PersonType && ArchiveService.Same(x.FullName, row.Name)).ToList();
+            if (matches.Count > 1) { ambiguous++; continue; }
+            var person = matches.SingleOrDefault();
+            if (person is null) { person = new ArchivePerson { FullName = row.Name, PersonType = row.PersonType }; Archivio.Data.People.Add(person); created++; }
+            var entries = Archivio.Data.TeamEntries.Where(x => x.PersonId == person.Id && x.EntryType == row.PersonType && x.ChampionshipId == championship.Id && x.SeasonId == season.Id && x.IsActive).ToList();
+            if (entries.Count > 1) { ambiguous++; continue; }
+            var entry = entries.SingleOrDefault();
+            if (entry is null) { entry = new ArchiveTeamEntry { PersonId = person.Id, TeamId = team.Id, ChampionshipId = championship.Id, SeasonId = season.Id, EntryType = row.PersonType }; Archivio.Data.TeamEntries.Add(entry); }
+            else updated++;
+            entry.TeamId = team.Id; entry.ShirtNumber = row.PersonType == "PLAYER" ? row.Code : ""; entry.OfficialLetter = row.PersonType == "OFFICIAL" ? row.Code : "";
+        }
+        await Archivio.SaveAsync();
+        ImportMessage = $"Referto importato: {created} nuove anagrafiche, {updated} associazioni aggiornate, {ambiguous} corrispondenze dubbie non modificate.";
+        ClearPdfPreview();
     }
 
     private async Task ImportExcel(InputFileChangeEventArgs e)
