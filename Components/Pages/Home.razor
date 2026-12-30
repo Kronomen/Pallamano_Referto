@@ -341,7 +341,7 @@
                         <label>Squadra OSPITE
                             <select @bind="ArchiveSelectedAwayTeamId" @bind:after="() => ResetRosterSelection()">
                                 <option value="">Seleziona squadra ospite</option>
-                                @foreach (var team in GetArchiveTeams()) { <option value="@team.Id">@team.Name</option> }
+                                @foreach (var team in GetArchiveTeams()) { <option value="@team.Id" disabled="@(team.Id == ArchiveSelectedHomeTeamId)">@team.Name</option> }
                             </select>
                         </label>
                     </div>
@@ -1268,6 +1268,12 @@
 
     private async Task SaveManualConfiguration()
     {
+        if (!string.IsNullOrWhiteSpace(ArchiveSelectedHomeTeamId) &&
+            ArchiveSelectedHomeTeamId == ArchiveSelectedAwayTeamId)
+        {
+            ArchiveRosterMessage = "La squadra di casa e quella ospite devono essere diverse.";
+            return;
+        }
         ShowManualConfiguration = false;
         await SaveRecoveryIfReady();
         StateHasChanged();
