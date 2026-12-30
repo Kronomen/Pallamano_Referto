@@ -437,7 +437,7 @@
                 if (string.IsNullOrWhiteSpace(currentTeam)) continue;
 
                 var official = Regex.Match(line,
-                    @"^\s*UFF\.([A-E])\s+([A-ZÀ-Ü][A-ZÀ-Ü'’\- ]+?)\s*$",
+                    @"^\s*UFF\.([A-E])\s+([A-ZÀ-Ü][A-ZÀ-Ü'’\- ]+?)(?:\s{2,}.*)?$",
                     RegexOptions.IgnoreCase);
                 if (official.Success)
                 {
