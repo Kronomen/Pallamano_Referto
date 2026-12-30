@@ -6,7 +6,7 @@
 
 <PageTitle>Archivio - Referto Pallamano</PageTitle>
 
-<div class="archive-app">
+<div class="archive-app @(Tab == "persone" ? "archive-people-mode" : "")">
     <header class="archive-header">
         <div class="archive-brand"><img src="images/FIGH.png" alt="FIGH" /><div><strong>REFERTO PALLAMANO</strong><span>GESTIONE ARCHIVIO</span></div></div>
         <div class="archive-header-actions"><button type="button" class="archive-back" @onclick="BackToMatch"><span aria-hidden="true">←</span> TORNA ALLA GARA</button><button type="button" class="archive-exit" @onclick="ExitApplication"><span aria-hidden="true">⏻</span> ESCI DAL PROGRAMMA</button></div>
@@ -204,12 +204,17 @@
 </div>
 
 <style>
-/* Archivio persone: intestazione e filtri fissi, scorre solo l'elenco nominativi. */
-.archive-people-card{height:calc(100dvh - 265px);min-height:320px;display:flex;flex-direction:column;overflow:hidden}
+/* Archivio persone: blocca l'intera fascia superiore; scorre esclusivamente la lista. */
+.archive-app.archive-people-mode{height:100dvh;min-height:0;overflow:hidden;display:flex;flex-direction:column;gap:0}
+.archive-people-mode>.archive-header,.archive-people-mode>.archive-intro,.archive-people-mode>.archive-tabs{flex:0 0 auto}
+.archive-people-mode>.archive-intro{padding-top:18px;padding-bottom:14px}
+.archive-people-mode>.archive-tabs{margin-bottom:12px}
+.archive-people-mode>.archive-people-card{flex:1 1 auto;height:auto;min-height:0;max-height:none;display:flex;flex-direction:column;overflow:hidden}
 .archive-people-card>.archive-card-title,.archive-people-card>.archive-form-grid{flex:0 0 auto}
 .archive-people-card>.archive-people-list{flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;padding-right:4px;overscroll-behavior:contain;scrollbar-gutter:stable}
-@@media(max-width:850px){.archive-people-card{height:calc(100dvh - 230px)}}
-@@media(max-width:520px){.archive-people-card{height:calc(100dvh - 210px);min-height:280px}}
+.archive-people-mode>.archive-footer{display:none}
+@media(max-width:850px){.archive-people-mode{padding:10px}.archive-people-mode>.archive-intro{padding-top:12px;padding-bottom:10px}}
+@media(max-width:520px){.archive-people-mode>.archive-intro{padding-top:8px;padding-bottom:8px}.archive-people-mode>.archive-tabs{margin-bottom:8px}.archive-people-mode>.archive-people-card{padding:12px}}
 </style>
 
 @code {
