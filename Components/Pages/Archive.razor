@@ -403,33 +403,55 @@
             using var stream = e.File.OpenReadStream(20 * 1024 * 1024);
             using var ms = new MemoryStream();
             await stream.CopyToAsync(ms);
-            ms.Position = 0; // PdfPig richiede lo stream posizionato all'inizio.
+            ms.Position = 0;
             using var pdf = PdfDocument.Open(ms);
-            var text = string.Join("\n", pdf.GetPages().Select(p => p.Text));
+            var pages = pdf.GetPages().ToList();
+            var text = string.Join("\n", pages.Select(p => p.Text));
             var seasonMatch = Regex.Match(text, @"Stagione\s*:\s*(\d{4})\s*[/\-]\s*(\d{4})", RegexOptions.IgnoreCase);
             if (!seasonMatch.Success) throw new InvalidDataException("Stagione sportiva non riconosciuta nel referto.");
             PdfSeason = seasonMatch.Groups[1].Value + "/" + seasonMatch.Groups[2].Value;
-            var firstLine = text.Split('\n').Select(x => x.Trim()).FirstOrDefault(x => x.Length > 0) ?? "";
-            var championshipMatch = Regex.Match(text, @"(?m)^\s*(Serie\s+[^\r\n]+?)\s+Stagione\s*:", RegexOptions.IgnoreCase);
-            PdfChampionship = championshipMatch.Success ? championshipMatch.Groups[1].Value.Trim() : firstLine;
+            var championshipMatch = Regex.Match(text, @"(?im)^\s*(Serie\s+[^\r\n]+?)\s+Stagione\s*:", RegexOptions.IgnoreCase);
+            if (!championshipMatch.Success) throw new InvalidDataException("Campionato non riconosciuto nel referto.");
+            PdfChampionship = Regex.Replace(championshipMatch.Groups[1].Value.Trim(), @"\s+", " ");
+
             string currentTeam = "";
             foreach (var raw in text.Split('\n'))
             {
                 var line = raw.TrimEnd();
-                var teamMatch = Regex.Match(line, @"^\s*([AB])\s{2,}(.+?)\s*$");
-                if (teamMatch.Success && !Regex.IsMatch(teamMatch.Groups[2].Value, @"^Cognome", RegexOptions.IgnoreCase))
+                // Intestazione squadra: la denominazione è la prima sequenza di testo
+                // dopo A/B; le colonne del tabellone a destra vengono ignorate.
+                var teamMatch = Regex.Match(line,
+                    @"^\s*([AB])\s+([A-ZÀ-Ü][A-ZÀ-Ü'’.\-]*(?:\s+[A-ZÀ-Ü][A-ZÀ-Ü'’.\-]*)*)\s{2,}",
+                    RegexOptions.IgnoreCase);
+                if (teamMatch.Success)
                 {
-                    var candidate = Regex.Replace(teamMatch.Groups[2].Value, @"\s{2,}.*$", "").Trim();
-                    if (candidate.Length > 2 && !candidate.Equals("A", StringComparison.OrdinalIgnoreCase)) { currentTeam = candidate; continue; }
+                    var candidate = Regex.Replace(teamMatch.Groups[2].Value.Trim(), @"\s+", " ");
+                    if (candidate.Length > 2 && !Regex.IsMatch(candidate, @"^(N°|COGNOME)$", RegexOptions.IgnoreCase))
+                    {
+                        currentTeam = candidate;
+                        continue;
+                    }
                 }
-                var official = Regex.Match(line, @"^\s*UFF\.([A-E])\s+([A-ZÀ-Ü][A-ZÀ-Ü'’\- ]+?)\s*$", RegexOptions.IgnoreCase);
-                if (official.Success && !string.IsNullOrWhiteSpace(currentTeam))
+
+                if (string.IsNullOrWhiteSpace(currentTeam)) continue;
+
+                var official = Regex.Match(line,
+                    @"^\s*UFF\.([A-E])\s+([A-ZÀ-Ü][A-ZÀ-Ü'’\- ]+?)\s*$",
+                    RegexOptions.IgnoreCase);
+                if (official.Success)
                 {
-                    PdfRows.Add(new PdfRosterRow { TeamName = currentTeam, Name = NormalizeRosterName(official.Groups[2].Value), PersonType = "OFFICIAL", Code = official.Groups[1].Value.ToUpperInvariant() });
+                    var name = NormalizeRosterName(official.Groups[2].Value);
+                    if (name.Length > 2)
+                        PdfRows.Add(new PdfRosterRow { TeamName = currentTeam, Name = name, PersonType = "OFFICIAL", Code = official.Groups[1].Value.ToUpperInvariant() });
                     continue;
                 }
-                var player = Regex.Match(line, @"^\s*(\d{1,2})\s+([A-ZÀ-Ü][A-ZÀ-Ü'’\- ]+?)(?:\s{2,}.*)?$", RegexOptions.IgnoreCase);
-                if (player.Success && !string.IsNullOrWhiteSpace(currentTeam))
+
+                // Le righe atleta iniziano con il numero di maglia; il primo campo
+                // numerico successivo (reti) è separato da più spazi.
+                var player = Regex.Match(line,
+                    @"^\s*(\d{1,2})\s+([A-ZÀ-Ü][A-ZÀ-Ü'’\- ]+?)\s{2,}(?:\d|$)",
+                    RegexOptions.IgnoreCase);
+                if (player.Success)
                 {
                     var number = int.Parse(player.Groups[1].Value);
                     var name = NormalizeRosterName(player.Groups[2].Value);
@@ -437,9 +459,12 @@
                         PdfRows.Add(new PdfRosterRow { TeamName = currentTeam, Name = name, PersonType = "PLAYER", Code = number.ToString() });
                 }
             }
+
             PdfRows = PdfRows.GroupBy(x => (x.TeamName, x.Name, x.PersonType)).Select(g => g.First()).ToList();
-            if (PdfRows.Count == 0) throw new InvalidDataException("Non sono stati riconosciuti atleti o dirigenti. Il PDF potrebbe essere una scansione non leggibile come testo.");
-            ImportMessage = $"Anteprima pronta: {PdfRows.Count} nominativi rilevati. Controlla l'elenco e conferma l'aggiornamento.";
+            var teamsFound = PdfRows.Select(x => x.TeamName).Distinct(StringComparer.OrdinalIgnoreCase).Count();
+            if (PdfRows.Count == 0 || teamsFound != 2)
+                throw new InvalidDataException($"Riconoscimento incompleto: {teamsFound} squadre e {PdfRows.Count} nominativi rilevati. Nessun dato è stato modificato.");
+            ImportMessage = $"Anteprima pronta: {teamsFound} squadre e {PdfRows.Count} nominativi ({PdfRows.Count(x => x.PersonType == "PLAYER")} atleti, {PdfRows.Count(x => x.PersonType == "OFFICIAL")} dirigenti). Controlla e conferma.";
         }
         catch (Exception ex) { ClearPdfPreview(); ImportMessage = "Lettura PDF non completata: " + ex.Message; }
     }
