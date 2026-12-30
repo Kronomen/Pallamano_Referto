@@ -9,7 +9,7 @@
 <div class="archive-app">
     <header class="archive-header">
         <div class="archive-brand"><img src="images/FIGH.png" alt="FIGH" /><div><strong>REFERTO PALLAMANO</strong><span>GESTIONE ARCHIVIO</span></div></div>
-        <button class="archive-back" @onclick="BackToMatch">← TORNA ALLA GARA</button>
+        <div class="archive-header-actions"><button type="button" class="archive-back" @onclick="BackToMatch"><span aria-hidden="true">←</span> TORNA ALLA GARA</button><button type="button" class="archive-exit" @onclick="ExitApplication"><span aria-hidden="true">⏻</span> ESCI DAL PROGRAMMA</button></div>
     </header>
 
     @if (!string.IsNullOrWhiteSpace(Archivio.LoadError))
@@ -205,6 +205,7 @@
     protected override async Task OnInitializedAsync() => await Archivio.InitializeAsync();
     private void SetTab(string value) => Tab = value;
     private void BackToMatch() => Nav.NavigateTo("/");
+    private async Task ExitApplication() { try { await JS.InvokeVoidAsync("chiudiApplicazione"); } catch { } }
 
     private async Task AddChampionship()
     {
