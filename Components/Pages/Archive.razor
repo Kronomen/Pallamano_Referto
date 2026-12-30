@@ -237,8 +237,10 @@
             var value = EntryNumber.Trim().ToUpperInvariant();
             IEnumerable<ArchivePerson> people = Archivio.Data.People.Where(x => x.IsActive);
             if (!string.IsNullOrWhiteSpace(EntryTeamId))
+            {
                 var teamPersonIds = Archivio.Data.TeamEntries.Where(e => e.TeamId == EntryTeamId && e.IsActive && (e.EntryType == "PLAYER" || e.EntryType == "OFFICIAL")).Select(e => e.PersonId).ToHashSet(StringComparer.OrdinalIgnoreCase);
                 people = people.Where(p => teamPersonIds.Contains(p.Id));
+            }
             if (EntryFilter == "PLAYER_MISSING")
                 people = people.Where(p => p.PersonType == "PLAYER" && !Archivio.Data.TeamEntries.Any(e => e.PersonId == p.Id && e.IsActive && e.EntryType == "PLAYER" && !string.IsNullOrWhiteSpace(e.ShirtNumber)));
             else if (EntryFilter == "OFFICIAL_MISSING")
