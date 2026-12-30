@@ -134,7 +134,7 @@
         }
         else if (Tab == "persone")
         {
-            <section class="archive-card">
+            <section class="archive-card archive-people-card">
                 <div class="archive-card-title"><div><h2>Anagrafica atleti e dirigenti</h2><p>Il numero di maglia e la lettera del dirigente appartengono all'iscrizione stagionale, non alla persona.</p></div><span class="archive-count">@Archivio.Data.People.Count</span></div>
                 <div class="archive-form-grid people-form">
                     <label>Nominativo<input @bind="PersonName" placeholder="Cognome e nome" /></label>
@@ -152,7 +152,7 @@
                     <button class="archive-primary" @onclick="AddPersonEntry">@(string.IsNullOrEmpty(EditEntryId) ? "ASSOCIA ALLA SQUADRA" : "AGGIORNA ASSOCIAZIONE")</button>
                     @if (!string.IsNullOrEmpty(EditEntryId)) { <button class="archive-small" @onclick="CancelEntryEdit">ANNULLA MODIFICA</button> }
                 </div>
-                <div class="archive-list">
+                <div class="archive-list archive-people-list">
                     @foreach (var p in Archivio.Data.People.OrderBy(x => x.FullName, StringComparer.CurrentCultureIgnoreCase))
                     {
                         var entries = Archivio.Data.TeamEntries.Where(x => x.PersonId == p.Id && x.IsActive && x.EntryType != "TEAM").ToList();
@@ -202,6 +202,15 @@
         <footer class="archive-footer"><span>Archivio locale del dispositivo · salvataggio automatico dopo le modifiche</span><button class="archive-small" @onclick="ExportBackup">ESPORTA ARCHIVIO JSON</button></footer>
     }
 </div>
+
+<style>
+/* Archivio persone: intestazione e filtri fissi, scorre solo l'elenco nominativi. */
+.archive-people-card{height:calc(100dvh - 265px);min-height:320px;display:flex;flex-direction:column;overflow:hidden}
+.archive-people-card>.archive-card-title,.archive-people-card>.archive-form-grid{flex:0 0 auto}
+.archive-people-card>.archive-people-list{flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;padding-right:4px;overscroll-behavior:contain;scrollbar-gutter:stable}
+@media(max-width:850px){.archive-people-card{height:calc(100dvh - 230px)}}
+@media(max-width:520px){.archive-people-card{height:calc(100dvh - 210px);min-height:280px}}
+</style>
 
 @code {
     private string Tab = "campionati";
