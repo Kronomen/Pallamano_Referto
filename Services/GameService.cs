@@ -1363,7 +1363,7 @@ public sealed class GameService : IAsyncDisposable
             {
                 var label = (team.NumberLabels[i] ?? string.Empty).Trim();
                 if (!team.ActivePlayers[i] && string.IsNullOrWhiteSpace(label)) continue;
-                if (string.IsNullOrWhiteSpace(label) || label.Length > 2 || !label.All(char.IsDigit) || !int.TryParse(label, out var n) || n < 0 || n > 99)
+                if (string.IsNullOrWhiteSpace(label) || label.Length > 2 || !label.All(char.IsDigit) || !int.TryParse(label, out var n) || n < 0 || n > 99 || (n > 0 && label != n.ToString()))
                 { error = $"Numero di maglia non valido per {teamCode}, posizione {i + 1}."; return false; }
                 if (!seen.Add(label)) { error = $"Numeri di maglia duplicati per {teamCode}: {label}."; return false; }
             }
