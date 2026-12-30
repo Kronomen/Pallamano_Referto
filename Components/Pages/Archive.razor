@@ -142,17 +142,33 @@
                     <button class="archive-primary" @onclick="AddPerson">+ AGGIUNGI PERSONA</button>
                 </div>
                 <div class="archive-form-grid registration-form">
+                    <label>Filtra numero / lettera<input @bind="EntryNumber" placeholder="Numero atleta o lettera A-E" /></label>
+                    <label>Mostra<select @bind="EntryFilter"><option value="ALL">Tutti</option><option value="PLAYER_MISSING">Atleti senza numero</option><option value="OFFICIAL_MISSING">Dirigenti senza lettera</option></select></label>
                     <label>Persona<select @bind="EntryPersonId"><option value="">Seleziona persona</option>@foreach (var x in FilteredEntryPeople) { <option value="@x.Id">@x.FullName — @(x.PersonType == "PLAYER" ? "Atleta" : "Dirigente")</option> }</select></label>
                     <label>Squadra<select @bind="EntryTeamId"><option value="">Seleziona squadra</option>@foreach (var x in Archivio.Data.Teams.Where(x => x.IsActive).OrderBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase)) { <option value="@x.Id">@x.Name</option> }</select></label>
-                    <label>Campionato<select @bind="EntryChampionshipId"><option value="">Seleziona campionato</option>@foreach (var x in Archivio.Data.Championships) { <option value="@x.Id">@x.Name</option> }</select></label>
-                    <label>Stagione<select @bind="EntrySeasonId"><option value="">Seleziona stagione</option>@foreach (var x in Archivio.Data.Seasons) { <option value="@x.Id">@x.Name</option> }</select></label>
-                    <label>@(PersonTypeForEntry == "PLAYER" ? "Numero maglia" : "Lettera dirigente")<input @bind="EntryNumber" placeholder="Numero / A-E" /></label>
-                    <button class="archive-primary" @onclick="AddPersonEntry">ASSOCIA ALLA SQUADRA</button>
+                    <label>Campionato<select @bind="EntryChampionshipId"><option value="">Seleziona campionato</option>@foreach (var x in Archivio.Data.Championships.Where(x => x.IsActive)) { <option value="@x.Id">@x.Name</option> }</select></label>
+                    <label>Stagione<select @bind="EntrySeasonId"><option value="">Seleziona stagione</option>@foreach (var x in Archivio.Data.Seasons.Where(x => x.IsActive)) { <option value="@x.Id">@x.Name</option> }</select></label>
+                    <label>@(PersonTypeForEntry == "PLAYER" ? "Numero maglia" : "Lettera dirigente")<input @bind="EntryNumber" placeholder="Numero / A-E (facoltativo)" /></label>
+                    <button class="archive-primary" @onclick="AddPersonEntry">@(string.IsNullOrEmpty(EditEntryId) ? "ASSOCIA ALLA SQUADRA" : "AGGIORNA ASSOCIAZIONE")</button>
+                    @if (!string.IsNullOrEmpty(EditEntryId)) { <button class="archive-small" @onclick="CancelEntryEdit">ANNULLA MODIFICA</button> }
                 </div>
                 <div class="archive-list">
-                    @foreach (var p in Archivio.Data.People.OrderBy(x => x.FullName))
+                    @foreach (var p in Archivio.Data.People.OrderBy(x => x.FullName, StringComparer.CurrentCultureIgnoreCase))
                     {
-                        <div class="archive-list-row"><div class="archive-list-icon">@(p.PersonType == "PLAYER" ? "👤" : "📋")</div><div class="archive-list-main"><strong>@p.FullName</strong><small>@(p.PersonType == "PLAYER" ? "Atleta" : "Dirigente") · @Archivio.Data.TeamEntries.Count(x => x.PersonId == p.Id) associazioni</small></div><span class="archive-status @(p.IsActive ? "on" : "off")">@(p.IsActive ? "ATTIVO" : "ARCHIVIATO")</span><button class="archive-small" @onclick="() => TogglePerson(p.Id)">@(p.IsActive ? "ARCHIVIA" : "RIATTIVA")</button><button class="archive-small danger" @onclick="() => DeletePerson(p.Id)">ELIMINA</button></div>
+                        var entries = Archivio.Data.TeamEntries.Where(x => x.PersonId == p.Id && x.IsActive && x.EntryType != "TEAM").ToList();
+                        if (entries.Count == 0)
+                        {
+                            <div class="archive-list-row"><div class="archive-list-icon">@(p.PersonType == "PLAYER" ? "👤" : "📋")</div><div class="archive-list-main"><strong>@p.FullName</strong><small>@(p.PersonType == "PLAYER" ? "Atleta" : "Dirigente") · — · Nessuna squadra associata</small></div><span class="archive-status @(p.IsActive ? "on" : "off")">@(p.IsActive ? "ATTIVO" : "ARCHIVIATO")</span><button class="archive-small" @onclick="() => TogglePerson(p.Id)">@(p.IsActive ? "ARCHIVIA" : "RIATTIVA")</button><button class="archive-small danger" @onclick="() => DeletePerson(p.Id)">ELIMINA</button></div>
+                        }
+                        else
+                        {
+                            @foreach (var entry in entries.OrderBy(x => Archivio.Data.Seasons.FirstOrDefault(s => s.Id == x.SeasonId)?.Name).ThenBy(x => Archivio.Data.Championships.FirstOrDefault(ch => ch.Id == x.ChampionshipId)?.Name))
+                            {
+                                var team = Archivio.Data.Teams.FirstOrDefault(t => t.Id == entry.TeamId);
+                                var code = p.PersonType == "PLAYER" ? entry.ShirtNumber : entry.OfficialLetter;
+                                <div class="archive-list-row"><div class="archive-list-icon">@(p.PersonType == "PLAYER" ? "👤" : "📋")</div><div class="archive-list-main"><strong>@(string.IsNullOrWhiteSpace(code) ? "" : code + " · ")@p.FullName</strong><small>@(p.PersonType == "PLAYER" ? "Atleta" : "Dirigente") · @(team?.Name ?? "Squadra non disponibile") · @(Archivio.Data.Championships.FirstOrDefault(ch => ch.Id == entry.ChampionshipId)?.Name ?? "") · @(Archivio.Data.Seasons.FirstOrDefault(s => s.Id == entry.SeasonId)?.Name ?? "")</small></div><span class="archive-status @(p.IsActive ? "on" : "off")">@(p.IsActive ? "ATTIVO" : "ARCHIVIATO")</span><button class="archive-small" @onclick="() => EditPersonEntry(entry.Id)">MODIFICA</button><button class="archive-small" @onclick="() => TogglePerson(p.Id)">@(p.IsActive ? "ARCHIVIA" : "RIATTIVA")</button><button class="archive-small danger" @onclick="() => DeletePerson(p.Id)">ELIMINA</button></div>
+                            }
+                        }
                     }
                 </div>
             </section>
@@ -197,21 +213,22 @@
     private string SeasonName = ""; private DateTime SeasonStart = GetDefaultSeasonStart(); private DateTime SeasonEnd = GetDefaultSeasonStart().AddYears(1).AddDays(-1);
     private string PersonName = ""; private string PersonType = "PLAYER";
     private string TeamRegistrationTeamId = ""; private string TeamRegistrationChampionshipId = ""; private string TeamRegistrationSeasonId = "";
-    private string EntryPersonId = ""; private string EntryTeamId = ""; private string EntryChampionshipId = ""; private string EntrySeasonId = ""; private string EntryNumber = "";
+    private string EntryPersonId = ""; private string EntryTeamId = ""; private string EntryChampionshipId = ""; private string EntrySeasonId = ""; private string EntryNumber = ""; private string EntryFilter = "ALL"; private string EditEntryId = "";
     private string PersonTypeForEntry => Archivio.Data.People.FirstOrDefault(x => x.Id == EntryPersonId)?.PersonType ?? "PLAYER";
     private IEnumerable<ArchivePerson> FilteredEntryPeople
     {
         get
         {
             var value = EntryNumber.Trim().ToUpperInvariant();
-            var people = Archivio.Data.People.Where(x => x.IsActive);
+            IEnumerable<ArchivePerson> people = Archivio.Data.People.Where(x => x.IsActive);
+            if (EntryFilter == "PLAYER_MISSING")
+                people = people.Where(p => p.PersonType == "PLAYER" && !Archivio.Data.TeamEntries.Any(e => e.PersonId == p.Id && e.IsActive && e.EntryType == "PLAYER" && !string.IsNullOrWhiteSpace(e.ShirtNumber)));
+            else if (EntryFilter == "OFFICIAL_MISSING")
+                people = people.Where(p => p.PersonType == "OFFICIAL" && !Archivio.Data.TeamEntries.Any(e => e.PersonId == p.Id && e.IsActive && e.EntryType == "OFFICIAL" && !string.IsNullOrWhiteSpace(e.OfficialLetter)));
             if (!string.IsNullOrEmpty(value))
-            {
-                var matchingIds = Archivio.Data.TeamEntries
-                    .Where(x => x.IsActive && (x.ShirtNumber == value || x.OfficialLetter.Equals(value, StringComparison.OrdinalIgnoreCase)))
-                    .Select(x => x.PersonId).ToHashSet(StringComparer.Ordinal);
-                people = people.Where(x => matchingIds.Contains(x.Id));
-            }
+                people = people.Where(p => Archivio.Data.TeamEntries.Any(e => e.PersonId == p.Id && e.IsActive &&
+                    (p.PersonType == "PLAYER" ? string.Equals(e.ShirtNumber, value, StringComparison.OrdinalIgnoreCase) :
+                    string.Equals(e.OfficialLetter, value, StringComparison.OrdinalIgnoreCase))));
             return people.OrderBy(x => x.FullName, StringComparer.CurrentCultureIgnoreCase);
         }
     }
@@ -298,17 +315,38 @@
     }
     private async Task AddPerson() { if (string.IsNullOrWhiteSpace(PersonName) || Archivio.Data.People.Any(x => ArchiveService.Same(x.FullName, PersonName) && x.PersonType == PersonType)) return; Archivio.Data.People.Add(new ArchivePerson { FullName = PersonName.Trim(), PersonType = PersonType }); PersonName = ""; await Archivio.SaveAsync(); }
     private async Task TogglePerson(string id) { var x = Archivio.Data.People.FirstOrDefault(x => x.Id == id); if (x is not null) { x.IsActive = !x.IsActive; await Archivio.SaveAsync(); } }
+    private void EditPersonEntry(string id)
+    {
+        var entry = Archivio.Data.TeamEntries.FirstOrDefault(x => x.Id == id && x.EntryType != "TEAM");
+        if (entry is null) return;
+        EditEntryId = entry.Id; EntryPersonId = entry.PersonId; EntryTeamId = entry.TeamId;
+        EntryChampionshipId = entry.ChampionshipId; EntrySeasonId = entry.SeasonId;
+        EntryNumber = entry.EntryType == "PLAYER" ? entry.ShirtNumber : entry.OfficialLetter;
+        EntryFilter = "ALL";
+    }
+    private void CancelEntryEdit() { EditEntryId = ""; EntryPersonId = EntryTeamId = EntryChampionshipId = EntrySeasonId = EntryNumber = ""; }
     private async Task AddPersonEntry()
     {
-        if (string.IsNullOrWhiteSpace(EntryPersonId) || string.IsNullOrWhiteSpace(EntryTeamId) || string.IsNullOrWhiteSpace(EntryChampionshipId) || string.IsNullOrWhiteSpace(EntrySeasonId)) return;
-        var person = Archivio.Data.People.First(x => x.Id == EntryPersonId);
+        if (string.IsNullOrWhiteSpace(EntryPersonId) || string.IsNullOrWhiteSpace(EntryTeamId) || string.IsNullOrWhiteSpace(EntryChampionshipId) || string.IsNullOrWhiteSpace(EntrySeasonId)) { ImportMessage = "Seleziona persona, squadra, campionato e stagione."; return; }
+        var person = Archivio.Data.People.FirstOrDefault(x => x.Id == EntryPersonId);
+        if (person is null) return;
         var isPlayer = person.PersonType == "PLAYER";
         var value = EntryNumber.Trim().ToUpperInvariant();
         if (isPlayer && value.Length > 0 && !(value == "0" || value == "00" || (int.TryParse(value, out var n) && n >= 1 && n <= 99))) { ImportMessage = "Numero maglia non valido: usa 0, 00 oppure un numero da 1 a 99."; return; }
-        if (!isPlayer && value.Length > 0 && !"ABCDE".Contains(value)) { ImportMessage = "Per i dirigenti utilizza una lettera da A a E."; return; }
-        if (Archivio.Data.TeamEntries.Any(x => x.PersonId == EntryPersonId && x.TeamId == EntryTeamId && x.ChampionshipId == EntryChampionshipId && x.SeasonId == EntrySeasonId)) { ImportMessage = "La persona è già associata a questa squadra, campionato e stagione."; return; }
-        Archivio.Data.TeamEntries.Add(new ArchiveTeamEntry { PersonId = EntryPersonId, TeamId = EntryTeamId, ChampionshipId = EntryChampionshipId, SeasonId = EntrySeasonId, EntryType = isPlayer ? "PLAYER" : "OFFICIAL", ShirtNumber = isPlayer ? value : "", OfficialLetter = isPlayer ? "" : value });
-        EntryNumber = ""; await Archivio.SaveAsync();
+        if (!isPlayer && value.Length > 0 && !(value.Length == 1 && "ABCDE".Contains(value))) { ImportMessage = "Per i dirigenti utilizza una lettera da A a E."; return; }
+        var conflict = Archivio.Data.TeamEntries.FirstOrDefault(x => x.Id != EditEntryId && x.IsActive && x.PersonId == EntryPersonId && x.ChampionshipId == EntryChampionshipId && x.SeasonId == EntrySeasonId && x.EntryType == (isPlayer ? "PLAYER" : "OFFICIAL") && x.TeamId != EntryTeamId);
+        if (conflict is not null) { ImportMessage = "La persona risulta già associata a un'altra squadra nello stesso campionato e stagione. Modifica l'associazione esistente invece di crearne una seconda."; return; }
+        var duplicate = Archivio.Data.TeamEntries.FirstOrDefault(x => x.Id != EditEntryId && x.IsActive && x.PersonId == EntryPersonId && x.TeamId == EntryTeamId && x.ChampionshipId == EntryChampionshipId && x.SeasonId == EntrySeasonId);
+        if (duplicate is not null) { ImportMessage = "La persona è già associata a questa squadra, campionato e stagione."; return; }
+        var entry = Archivio.Data.TeamEntries.FirstOrDefault(x => x.Id == EditEntryId);
+        if (entry is null)
+        {
+            entry = new ArchiveTeamEntry { PersonId = EntryPersonId, TeamId = EntryTeamId, ChampionshipId = EntryChampionshipId, SeasonId = EntrySeasonId, EntryType = isPlayer ? "PLAYER" : "OFFICIAL" };
+            Archivio.Data.TeamEntries.Add(entry);
+        }
+        entry.PersonId = EntryPersonId; entry.TeamId = EntryTeamId; entry.ChampionshipId = EntryChampionshipId; entry.SeasonId = EntrySeasonId;
+        entry.EntryType = isPlayer ? "PLAYER" : "OFFICIAL"; entry.ShirtNumber = isPlayer ? value : ""; entry.OfficialLetter = isPlayer ? "" : value;
+        CancelEntryEdit(); ImportMessage = "Associazione salvata."; await Archivio.SaveAsync();
     }
 
     private async Task ImportExcel(InputFileChangeEventArgs e)
