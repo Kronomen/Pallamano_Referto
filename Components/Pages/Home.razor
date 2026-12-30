@@ -1053,7 +1053,7 @@
         }
         ArchiveRosterMessage = "";
     }
-    private static bool IsValidShirtNumber(string value) => value == "0" || value == "00" || (int.TryParse(value, out var n) && n >= 1 && n <= 99);
+    private static bool IsValidShirtNumber(string value) => value == "0" || value == "00" || (int.TryParse(value, out var n) && n >= 1 && n <= 99 && value == n.ToString());
     private string GetArchiveNumber(string id, string fallback) => ArchiveNumbers.GetValueOrDefault(id, fallback);
 
     private void SetArchiveNumber(string id, string? raw)
@@ -1132,7 +1132,7 @@
             ArchiveRosterMessage = "Hai già convocato 5 dirigenti: deselezionane uno prima di aggiungerne altri.";
             return;
         }
-        if (isPlayer && (value.Length == 0 || (value != "0" && value != "00" && (!int.TryParse(value, out var n) || n < 1 || n > 99))))
+        if (isPlayer && !IsValidShirtNumber(value))
         {
             ArchiveRosterMessage = "Inserisci un numero di maglia valido (0, 00 oppure 1–99).";
             return;
