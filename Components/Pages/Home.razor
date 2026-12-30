@@ -335,7 +335,7 @@
                         <label>Squadra CASA
                             <select @bind="ArchiveSelectedHomeTeamId" @bind:after="() => ResetRosterSelection()">
                                 <option value="">Seleziona squadra di casa</option>
-                                @foreach (var team in GetArchiveTeams()) { <option value="@team.Id">@team.Name</option> }
+                                @foreach (var team in GetArchiveTeams()) { <option value="@team.Id" disabled="@(team.Id == ArchiveSelectedAwayTeamId)">@team.Name</option> }
                             </select>
                         </label>
                         <label>Squadra OSPITE
