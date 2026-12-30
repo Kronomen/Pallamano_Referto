@@ -401,7 +401,9 @@
         try
         {
             using var stream = e.File.OpenReadStream(20 * 1024 * 1024);
-            using var ms = new MemoryStream(); await stream.CopyToAsync(ms);
+            using var ms = new MemoryStream();
+            await stream.CopyToAsync(ms);
+            ms.Position = 0; // PdfPig richiede lo stream posizionato all'inizio.
             using var pdf = PdfDocument.Open(ms);
             var text = string.Join("\n", pdf.GetPages().Select(p => p.Text));
             var seasonMatch = Regex.Match(text, @"Stagione\s*:\s*(\d{4})\s*[/\-]\s*(\d{4})", RegexOptions.IgnoreCase);
