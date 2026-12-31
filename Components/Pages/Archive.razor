@@ -100,7 +100,8 @@
                 <div class="archive-form-grid">
                     <label>Denominazione squadra<input @bind="TeamName" placeholder="Nome squadra" /></label>
                     <label>Nome abbreviato<input @bind="TeamShortName" placeholder="Facoltativo" /></label>
-                    <button class="archive-primary" @onclick="AddTeam">+ AGGIUNGI SQUADRA</button>
+                    <button class="archive-primary" @onclick="SaveTeam">@((string.IsNullOrEmpty(EditTeamId) ? "+ AGGIUNGI SQUADRA" : "SALVA MODIFICHE"))</button>
+                    @if (!string.IsNullOrEmpty(EditTeamId)) { <button type="button" class="archive-small" @onclick="CancelTeamEdit">ANNULLA</button> }
                 </div>
                 <div class="archive-form-grid registration-form">
                     <label>Squadra<select @bind="TeamRegistrationTeamId"><option value="">Seleziona squadra</option>@foreach (var x in Archivio.Data.Teams) { <option value="@x.Id">@x.Name</option> }</select></label>
@@ -111,7 +112,7 @@
                 <div class="archive-list teams-grid">
                     @foreach (var t in Archivio.Data.Teams.OrderBy(x => x.Name))
                     {
-                        <div class="archive-list-row"><div class="archive-list-icon">🏐</div><div class="archive-list-main"><strong>@t.Name</strong><small>@(string.IsNullOrWhiteSpace(t.ShortName) ? "Nessuna abbreviazione" : t.ShortName) · @Archivio.Data.TeamEntries.Count(x => x.TeamId == t.Id && x.EntryType == "TEAM") iscrizioni</small></div><span class="archive-status @(t.IsActive ? "on" : "off")">@(t.IsActive ? "ATTIVA" : "ARCHIVIATA")</span><button class="archive-small" @onclick="() => ToggleTeam(t.Id)">@(t.IsActive ? "ARCHIVIA" : "RIATTIVA")</button><button class="archive-small danger" @onclick="() => DeleteTeam(t.Id)">ELIMINA</button></div>
+                        <div class="archive-list-row"><div class="archive-list-icon">🏐</div><div class="archive-list-main"><strong>@t.Name</strong><small>@(string.IsNullOrWhiteSpace(t.ShortName) ? "Nessuna abbreviazione" : t.ShortName) · @Archivio.Data.TeamEntries.Count(x => x.TeamId == t.Id && x.EntryType == "TEAM") iscrizioni</small></div><span class="archive-status @(t.IsActive ? "on" : "off")">@(t.IsActive ? "ATTIVA" : "ARCHIVIATA")</span><button class="archive-small" @onclick="() => EditTeam(t.Id)">MODIFICA</button><button class="archive-small" @onclick="() => ToggleTeam(t.Id)">@(t.IsActive ? "ARCHIVIA" : "RIATTIVA")</button><button class="archive-small danger" @onclick="() => DeleteTeam(t.Id)">ELIMINA</button></div>
                     }
                 </div>
             </section>
@@ -236,7 +237,7 @@
 @code {
     private string Tab = "campionati";
     private string ChampionshipName = ""; private string ChampionshipCategory = ""; private string ChampionshipGender = "";
-    private string TeamName = ""; private string TeamShortName = "";
+    private string TeamName = ""; private string TeamShortName = ""; private string EditTeamId = "";
     private static DateTime GetDefaultSeasonStart() => DateTime.Today.Month >= 7
         ? new DateTime(DateTime.Today.Year, 7, 1)
         : new DateTime(DateTime.Today.Year - 1, 7, 1);
@@ -346,7 +347,40 @@
         await Archivio.SaveAsync();
         DeleteMessage = $"{(item.PersonType == "PLAYER" ? "Atleta" : "Dirigente")} «{item.FullName}» eliminato.";
     }
-    private async Task AddTeam() { if (string.IsNullOrWhiteSpace(TeamName) || Archivio.Data.Teams.Any(x => ArchiveService.Same(x.Name, TeamName))) return; Archivio.Data.Teams.Add(new ArchiveTeam { Name = TeamName.Trim(), ShortName = TeamShortName.Trim() }); TeamName = TeamShortName = ""; await Archivio.SaveAsync(); }
+    private void EditTeam(string id)
+    {
+        var team = Archivio.Data.Teams.FirstOrDefault(x => x.Id == id);
+        if (team is null) return;
+        EditTeamId = team.Id;
+        TeamName = team.Name;
+        TeamShortName = team.ShortName;
+    }
+    private void CancelTeamEdit()
+    {
+        EditTeamId = "";
+        TeamName = TeamShortName = "";
+    }
+    private async Task SaveTeam()
+    {
+        if (string.IsNullOrWhiteSpace(TeamName)) { ImportMessage = "Inserisci la denominazione della squadra."; return; }
+        var name = TeamName.Trim();
+        if (Archivio.Data.Teams.Any(x => x.Id != EditTeamId && ArchiveService.Same(x.Name, name))) { ImportMessage = "Esiste già una squadra con questa denominazione."; return; }
+        if (string.IsNullOrEmpty(EditTeamId))
+        {
+            Archivio.Data.Teams.Add(new ArchiveTeam { Name = name, ShortName = TeamShortName.Trim() });
+            ImportMessage = "Squadra aggiunta.";
+        }
+        else
+        {
+            var team = Archivio.Data.Teams.FirstOrDefault(x => x.Id == EditTeamId);
+            if (team is null) return;
+            team.Name = name;
+            team.ShortName = TeamShortName.Trim();
+            ImportMessage = "Modifiche alla squadra salvate.";
+        }
+        CancelTeamEdit();
+        await Archivio.SaveAsync();
+    }
     private async Task AddSeason() { if (string.IsNullOrWhiteSpace(SeasonName) || SeasonEnd < SeasonStart || Archivio.Data.Seasons.Any(x => ArchiveService.Same(x.Name, SeasonName))) return; Archivio.Data.Seasons.Add(new ArchiveSeason { Name = SeasonName.Trim(), StartDate = DateOnly.FromDateTime(SeasonStart), EndDate = DateOnly.FromDateTime(SeasonEnd) }); SeasonName = ""; await Archivio.SaveAsync(); }
     private async Task ToggleSeason(string id) { var x = Archivio.Data.Seasons.FirstOrDefault(x => x.Id == id); if (x is not null) { x.IsActive = !x.IsActive; await Archivio.SaveAsync(); } }
     private async Task ToggleTeam(string id) { var x = Archivio.Data.Teams.FirstOrDefault(x => x.Id == id); if (x is not null) { x.IsActive = !x.IsActive; await Archivio.SaveAsync(); } }
