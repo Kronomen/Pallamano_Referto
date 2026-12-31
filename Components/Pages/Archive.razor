@@ -503,8 +503,47 @@
         int created = 0, updated = 0, ambiguous = 0;
         foreach (var row in PdfRows)
         {
-            var team = Archivio.Data.Teams.FirstOrDefault(x => ArchiveService.Same(x.Name, row.TeamName));
-            if (team is null) { team = new ArchiveTeam { Name = row.TeamName }; Archivio.Data.Teams.Add(team); }
+            // Confronto canonico: ignora spazi, punti, trattini e differenze di maiuscole.
+            // Se importazioni precedenti hanno creato duplicati della stessa squadra,
+            // riunisce le schede mantenendo tutte le iscrizioni e le associazioni.
+            static string TeamKey(string? value) =>
+                Regex.Replace((value ?? "").Normalize(System.Text.NormalizationForm.FormD), @"[\\p{Mn}\\W_]+", "").ToUpperInvariant();
+
+            var teamKey = TeamKey(row.TeamName);
+            var teamMatches = Archivio.Data.Teams
+                .Where(x => TeamKey(x.Name) == teamKey)
+                .ToList();
+            var team = teamMatches.FirstOrDefault();
+            if (team is null)
+            {
+                team = new ArchiveTeam { Name = row.TeamName.Trim() };
+                Archivio.Data.Teams.Add(team);
+            }
+            else if (teamMatches.Count > 1)
+            {
+                foreach (var duplicate in teamMatches.Skip(1))
+                {
+                    foreach (var linked in Archivio.Data.TeamEntries.Where(x => x.TeamId == duplicate.Id))
+                        linked.TeamId = team.Id;
+                    Archivio.Data.Teams.Remove(duplicate);
+                }
+
+                // Dopo l'accorpamento elimina soltanto iscrizioni perfettamente duplicate,
+                // conservando i dati della prima associazione e i riferimenti alle persone.
+                var duplicateTeamEntries = Archivio.Data.TeamEntries
+                    .Where(x => x.EntryType == "TEAM")
+                    .GroupBy(x => (x.TeamId, x.ChampionshipId, x.SeasonId, x.EntryType))
+                    .SelectMany(g => g.Skip(1)).ToList();
+                foreach (var duplicateEntry in duplicateTeamEntries)
+                    Archivio.Data.TeamEntries.Remove(duplicateEntry);
+
+                var duplicatePersonEntries = Archivio.Data.TeamEntries
+                    .Where(x => x.EntryType != "TEAM" && !string.IsNullOrWhiteSpace(x.PersonId))
+                    .GroupBy(x => (x.TeamId, x.PersonId, x.ChampionshipId, x.SeasonId, x.EntryType))
+                    .SelectMany(g => g.Skip(1)).ToList();
+                foreach (var duplicateEntry in duplicatePersonEntries)
+                    Archivio.Data.TeamEntries.Remove(duplicateEntry);
+            }
             if (!Archivio.Data.TeamEntries.Any(x => x.TeamId == team.Id && x.ChampionshipId == championship.Id && x.SeasonId == season.Id && x.EntryType == "TEAM"))
                 Archivio.Data.TeamEntries.Add(new ArchiveTeamEntry { TeamId = team.Id, ChampionshipId = championship.Id, SeasonId = season.Id, EntryType = "TEAM" });
             var matches = Archivio.Data.People.Where(x => x.PersonType == row.PersonType && ArchiveService.Same(x.FullName, row.Name)).ToList();
