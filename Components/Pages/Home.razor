@@ -11,6 +11,12 @@
 <PageTitle>Referto Pallamano</PageTitle>
 
 <div class="match-app tablet-app">
+    @if (_recoverySaveFailed)
+    {
+        <div role="alert" style="position:fixed;z-index:10000;top:8px;left:50%;transform:translateX(-50%);max-width:92vw;padding:10px 16px;border-radius:8px;background:#991b1b;color:#fff;font-weight:700;box-shadow:0 4px 16px #0004">
+            ATTENZIONE: recupero automatico non salvato. Controlla lo spazio disponibile e salva manualmente la gara.
+        </div>
+    }
     @if (Game.State.ShootoutStarted)
     {
         <header class="shootout-header">
@@ -329,13 +335,13 @@
                         <label>Squadra CASA
                             <select @bind="ArchiveSelectedHomeTeamId" @bind:after="() => ResetRosterSelection()">
                                 <option value="">Seleziona squadra di casa</option>
-                                @foreach (var team in GetArchiveTeams()) { <option value="@team.Id">@team.Name</option> }
+                                @foreach (var team in GetArchiveTeams()) { <option value="@team.Id" disabled="@(team.Id == ArchiveSelectedAwayTeamId)">@team.Name</option> }
                             </select>
                         </label>
                         <label>Squadra OSPITE
                             <select @bind="ArchiveSelectedAwayTeamId" @bind:after="() => ResetRosterSelection()">
                                 <option value="">Seleziona squadra ospite</option>
-                                @foreach (var team in GetArchiveTeams()) { <option value="@team.Id">@team.Name</option> }
+                                @foreach (var team in GetArchiveTeams()) { <option value="@team.Id" disabled="@(team.Id == ArchiveSelectedHomeTeamId)">@team.Name</option> }
                             </select>
                         </label>
                     </div>
@@ -835,6 +841,11 @@
     private async Task OpenManualConfiguration()
     {
         await Archivio.InitializeAsync();
+        if (!Archivio.IsLoaded)
+        {
+            await JS.InvokeVoidAsync("alert", Archivio.LoadError ?? "Archivio non disponibile. Apri la sezione Archivio per tentare il ripristino dei dati.");
+            return;
+        }
         var championship = Archivio.Data.Championships.FirstOrDefault(x => ArchiveService.Same(x.Name, Game.State.Championship));
         ArchiveSelectedChampionshipId = championship?.Id ?? Archivio.Data.Championships.FirstOrDefault(x => x.IsActive)?.Id ?? "";
         var season = Archivio.Data.Seasons.FirstOrDefault(x => ArchiveService.Same(x.Name, Game.State.Season));
@@ -1042,7 +1053,7 @@
         }
         ArchiveRosterMessage = "";
     }
-    private static bool IsValidShirtNumber(string value) => value == "0" || value == "00" || (int.TryParse(value, out var n) && n >= 1 && n <= 99);
+    private static bool IsValidShirtNumber(string value) => value == "0" || value == "00" || (int.TryParse(value, out var n) && n >= 1 && n <= 99 && value == n.ToString());
     private string GetArchiveNumber(string id, string fallback) => ArchiveNumbers.GetValueOrDefault(id, fallback);
 
     private void SetArchiveNumber(string id, string? raw)
@@ -1121,7 +1132,7 @@
             ArchiveRosterMessage = "Hai già convocato 5 dirigenti: deselezionane uno prima di aggiungerne altri.";
             return;
         }
-        if (isPlayer && (value.Length == 0 || (value != "0" && value != "00" && (!int.TryParse(value, out var n) || n < 1 || n > 99))))
+        if (isPlayer && !IsValidShirtNumber(value))
         {
             ArchiveRosterMessage = "Inserisci un numero di maglia valido (0, 00 oppure 1–99).";
             return;
@@ -1257,6 +1268,12 @@
 
     private async Task SaveManualConfiguration()
     {
+        if (!string.IsNullOrWhiteSpace(ArchiveSelectedHomeTeamId) &&
+            ArchiveSelectedHomeTeamId == ArchiveSelectedAwayTeamId)
+        {
+            ArchiveRosterMessage = "La squadra di casa e quella ospite devono essere diverse.";
+            return;
+        }
         ShowManualConfiguration = false;
         await SaveRecoveryIfReady();
         StateHasChanged();
@@ -1478,8 +1495,10 @@
             var json = Game.ExportJson();
             if (!string.Equals(json, _lastRecoveryJson, StringComparison.Ordinal))
             {
-                await JS.InvokeVoidAsync("salvaPartitaLocale", json);
-                _lastRecoveryJson = json;
+                var saved = await JS.InvokeAsync<bool>("salvaPartitaLocale", json);
+                _recoverySaveFailed = !saved;
+                if (saved) _lastRecoveryJson = json;
+                await InvokeAsync(StateHasChanged);
             }
         }
         catch (JSDisconnectedException) { }
@@ -1650,6 +1669,7 @@
     private void ProceedToNextPeriod() { Game.NextPeriod(); }
     private bool _recoveryReady;
     private bool _recoveryAvailable;
+    private bool _recoverySaveFailed;
     private string? _lastRecoveryJson;
     private string GetEventTeamColor(string team)
     {

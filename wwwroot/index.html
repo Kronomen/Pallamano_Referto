@@ -19,7 +19,7 @@
         <div class="home-content">
             <div class="home-actions">
                 <button id="home-open-button" type="button" class="home-open-button" onclick="this.blur(); document.getElementById('home-screen').style.display='none'; document.getElementById('home-screen').setAttribute('aria-hidden','true');">🏐&nbsp; APRI GESTIONE GARA</button>
-                <a id="home-archive-button" class="home-archive-button" href="archivio">GESTIONE ARCHIVIO</a>
+                <a id="home-archive-button" class="home-archive-button" href="archivio" onclick="this.blur(); document.getElementById('home-screen').style.display='none'; document.getElementById('home-screen').setAttribute('aria-hidden','true');">GESTIONE ARCHIVIO</a>
             </div>
             <div class="home-version">Kronoman V. 2.01 08/26</div>
         </div>
@@ -39,7 +39,7 @@
     </style>
 
     <div id="app">Caricamento Referto Pallamano…</div>
-    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    <script src="js/xlsx.full.min.js"></script>
 <script>
 (function(){
   const KEY = 'refertoPallamanoRecoveryV4';
@@ -260,6 +260,13 @@ window.apriCaricamentoExcel = (dotnetRef) => {
 
 <script>
 window.chiudiApplicazione = function(){
+  // Nell'host Windows il messaggio viene intercettato dal contenitore WinForms.
+  try {
+    if (window.chrome && window.chrome.webview) {
+      window.chrome.webview.postMessage('close');
+      return;
+    }
+  } catch(e) {}
   try { window.close(); } catch(e) {}
   setTimeout(function(){
     try {
@@ -290,6 +297,14 @@ window.archiveStorage = (() => {
       } catch { return null; }
     },
     get: async key => {
+      // Nell'app Windows l'archivio viene conservato nel database SQLite locale.
+      // Sul sito pubblico resta invariata la persistenza IndexedDB/localStorage.
+      if (window.location.hostname === '127.0.0.1' || window.location.hostname === 'localhost') {
+        const response = await fetch('/api/archive/' + encodeURIComponent(key), { cache: 'no-store' });
+        if (response.status === 204) return null;
+        if (!response.ok) throw new Error('Lettura archivio locale non riuscita.');
+        return await response.text();
+      }
       try {
         const db = await openDb();
         return await new Promise((resolve, reject) => {
@@ -300,6 +315,15 @@ window.archiveStorage = (() => {
       } catch { return localStorage.getItem(key); }
     },
     set: async (key, value) => {
+      if (window.location.hostname === '127.0.0.1' || window.location.hostname === 'localhost') {
+        const response = await fetch('/api/archive/' + encodeURIComponent(key), {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json; charset=utf-8' },
+          body: value
+        });
+        if (!response.ok) throw new Error('Salvataggio archivio locale non riuscito.');
+        return true;
+      }
       try {
         const db = await openDb();
         return await new Promise((resolve, reject) => {

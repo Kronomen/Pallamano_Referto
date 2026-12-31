@@ -1,0 +1,175 @@
+name: Build Pallamano Windows Portable
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feature/pallamano-portable-windows
+    paths:
+      - 'WindowsPortable/**'
+      - 'Services/**'
+      - 'Models/**'
+      - 'Components/**'
+      - 'wwwroot/**'
+      - 'RefertoPallamano_Blazor.csproj'
+      - '.github/workflows/windows-portable.yml'
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  publish-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Download PDF library for offline use
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path 'wwwroot/js' | Out-Null
+          Invoke-WebRequest -Uri 'https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js' -OutFile 'wwwroot/js/html2pdf.bundle.min.js'
+          if (-not (Test-Path 'wwwroot/js/html2pdf.bundle.min.js')) { throw 'Local PDF library download failed.' }
+
+      - name: Publish self-contained Windows application
+        run: dotnet publish WindowsPortable/Pallamano.WindowsPortable.csproj --configuration Release --runtime win-x64 --self-contained true --output artifacts/Pallamano-Windows
+
+      - name: Bundle official WebView2 Fixed Version runtime
+        shell: pwsh
+        run: |
+          $api = Invoke-RestMethod -Uri 'https://developer.microsoft.com/microsoft-edge/api/webview2'
+          $latest = $api | Sort-Object { [version]$_.version } -Descending | Select-Object -First 1
+          $build = $latest.builds | Where-Object architecture -eq 'x64' | Select-Object -First 1
+          if (-not $build -or -not $build.url) { throw 'Official Microsoft WebView2 x64 Fixed Version download was not found.' }
+          $cab = Join-Path $env:RUNNER_TEMP 'webview2-fixed-x64.cab'
+          Invoke-WebRequest -Uri $build.url -OutFile $cab
+          $runtime = Join-Path $PWD 'artifacts/Pallamano-Windows/WebView2Runtime'
+          $extractRoot = Join-Path $env:RUNNER_TEMP 'webview2-fixed-extracted'
+          New-Item -ItemType Directory -Force -Path $runtime,$extractRoot | Out-Null
+          & "$env:WINDIR\System32\expand.exe" -F:* $cab $extractRoot
+          if ($LASTEXITCODE -ne 0) { throw 'Extraction of WebView2 Fixed Version runtime failed.' }
+          $found = Get-ChildItem -Path $extractRoot -Filter msedgewebview2.exe -Recurse | Select-Object -First 1
+          if (-not $found) { throw 'WebView2 runtime executable missing after extraction.' }
+          $source = $found.Directory.FullName
+          Get-ChildItem -Path $source -Force | Copy-Item -Destination $runtime -Recurse -Force
+          $runtimeBytes = (Get-ChildItem -Path $runtime -Recurse -File | Measure-Object -Property Length -Sum).Sum
+          Write-Host "Bundled WebView2 Fixed Version $($latest.version), bytes: $runtimeBytes"
+      - name: Download Run 31 baseline package
+        uses: actions/download-artifact@v4
+        with:
+          name: Pallamano-Windows-Baseline-Run31
+          run-id: 52480379674
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: baseline/Pallamano-Windows
+
+      - name: Preserve full baseline for future updates
+        uses: actions/upload-artifact@v4
+        with:
+          name: Pallamano-Windows-Baseline-Run${{ github.run_number }}
+          path: artifacts/Pallamano-Windows/**
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Create cumulative update package
+        shell: pwsh
+        run: |
+          $source = (Resolve-Path 'artifacts/Pallamano-Windows').Path
+          $baseline = (Resolve-Path 'baseline/Pallamano-Windows').Path
+          $update = Join-Path $PWD 'artifacts/Pallamano-Aggiornamento'
+          New-Item -ItemType Directory -Force -Path $update | Out-Null
+          $excluded = @('Archivi','Backup','DatiBrowser')
+          $changed = 0
+          $totalBytes = 0
+          $removed = @()
+          $baseFiles = @{}
+          Get-ChildItem -Path $baseline -File -Recurse | ForEach-Object {
+            $relative = $_.FullName.Substring($baseline.Length).TrimStart('\','/')
+            $baseFiles[$relative] = $_
+          }
+          Get-ChildItem -Path $source -File -Recurse | ForEach-Object {
+            $relative = ($_.FullName.Substring($source.Length) -replace '^[\\/]+','')
+            $first = ($relative -split '[\\/]')[0]
+            if ($excluded -contains $first) { return }
+            $oldFile = $baseFiles[$relative]
+            $copy = $true
+            if ($oldFile -and $oldFile.Length -eq $_.Length) {
+              $newHash = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash
+              $oldHash = (Get-FileHash -LiteralPath $oldFile.FullName -Algorithm SHA256).Hash
+              if ($newHash -eq $oldHash) { $copy = $false }
+            }
+            if ($copy) {
+              $destination = Join-Path $update $relative
+              New-Item -ItemType Directory -Force -Path (Split-Path $destination) | Out-Null
+              Copy-Item -LiteralPath $_.FullName -Destination $destination -Force
+              $changed++
+              $totalBytes += $_.Length
+            }
+          }
+          foreach ($relative in $baseFiles.Keys) {
+            $first = ($relative -split '[\\/]')[0]
+            if ($excluded -contains $first) { continue }
+            if (-not (Test-Path -LiteralPath (Join-Path $source $relative))) { $removed += $relative }
+          }
+          @(
+            'AGGIORNAMENTO PALLAMANO WINDOWS'
+            'Pacchetto cumulativo: applicabile direttamente alla versione completa Run #31.'
+            'Chiudere Pallamano prima di estrarre i file.'
+            'Estrarre tutto questo ZIP nella cartella che contiene Pallamano.exe e consentire la sovrascrittura.'
+            'NON eliminare né sovrascrivere le cartelle Archivi, Backup e DatiBrowser.'
+            'Questo aggiornamento contiene i soli file modificati rispetto alla baseline Run #31.'
+            "Commit: ${{ github.sha }}"
+            "File aggiornati: $changed"
+            "Dimensione file aggiornati (byte): $totalBytes"
+          ) | Set-Content -Path (Join-Path $update 'ISTRUZIONI-AGGIORNAMENTO.txt') -Encoding UTF8
+          if ($removed.Count -gt 0) {
+            $removed | Set-Content -Path (Join-Path $update 'FILE-DA-RIMUOVERE.txt') -Encoding UTF8
+          }
+          if ($changed -eq 0) { throw 'No changed application files were found; refusing to publish an empty update.' }
+          Write-Host "Update files: $changed; bytes: $totalBytes"
+
+      - name: Create complete application repair package
+        shell: pwsh
+        run: |
+          $source = (Resolve-Path 'artifacts/Pallamano-Windows').Path
+          $repair = Join-Path $PWD 'artifacts/Pallamano-Ripristino-Completo'
+          New-Item -ItemType Directory -Force -Path $repair | Out-Null
+          $excluded = @('Archivi','Backup','DatiBrowser','WebView2Runtime')
+          Get-ChildItem -Path $source -File -Recurse | ForEach-Object {
+            $relative = [System.IO.Path]::GetRelativePath($source, $_.FullName)
+            $first = ($relative -split '[\\/]')[0]
+            if ($excluded -contains $first) { return }
+            $destination = Join-Path $repair $relative
+            New-Item -ItemType Directory -Force -Path (Split-Path $destination) | Out-Null
+            Copy-Item -LiteralPath $_.FullName -Destination $destination -Force
+          }
+          @(
+            'RIPRISTINO COMPLETO PALLAMANO WINDOWS - RUN ${{ github.run_number }}'
+            'Chiudere Pallamano prima di procedere.'
+            'Estrarre TUTTO il contenuto di questo ZIP nella cartella che contiene Pallamano.exe e consentire la sovrascrittura.'
+            'Il pacchetto sostituisce integralmente i file applicativi e wwwroot con una build coerente.'
+            'NON eliminare né sovrascrivere Archivi, Backup, DatiBrowser e WebView2Runtime.'
+            'Gli archivi e i dati locali rimangono invariati.'
+            'Build self-contained Windows x64.'
+          ) | Set-Content -Path (Join-Path $repair 'ISTRUZIONI-RIPRISTINO.txt') -Encoding UTF8
+
+      - name: Upload complete application repair package
+        uses: actions/upload-artifact@v4
+        with:
+          name: Pallamano-Ripristino-Completo-Run${{ github.run_number }}
+          path: artifacts/Pallamano-Ripristino-Completo/**
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload cumulative update package
+        uses: actions/upload-artifact@v4
+        with:
+          name: Pallamano-Aggiornamento-Run${{ github.run_number }}
+          path: artifacts/Pallamano-Aggiornamento/**
+          if-no-files-found: error
+          retention-days: 14

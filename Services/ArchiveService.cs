@@ -11,6 +11,7 @@ public sealed class ArchiveService(IJSRuntime js)
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true };
     public ArchiveDatabase Data { get; private set; } = new();
     public bool IsLoaded { get; private set; }
+    public string? LoadError { get; private set; }
     public event Action? Changed;
 
     public async Task InitializeAsync()
@@ -20,31 +21,101 @@ public sealed class ArchiveService(IJSRuntime js)
         {
             var json = await js.InvokeAsync<string?>("archiveStorage.get", StorageKey);
             if (!string.IsNullOrWhiteSpace(json))
-                Data = JsonSerializer.Deserialize<ArchiveDatabase>(json, JsonOptions) ?? new ArchiveDatabase();
-
-            // Se l'archivio locale non esiste ancora (o contiene soltanto le voci
-            // iniziali senza squadre), carica il catalogo ricavato dal modello Excel.
-            if (Data.Teams.Count == 0)
             {
+                Data = JsonSerializer.Deserialize<ArchiveDatabase>(json, JsonOptions)
+                    ?? throw new InvalidDataException("L'archivio locale è vuoto o non valido.");
+                ValidateCollections(Data, "L'archivio locale");
+            }
+            else
+            {
+                // Il catalogo iniziale viene caricato soltanto quando il database
+                // locale conferma che non esiste ancora un archivio salvato.
                 var seedJson = await js.InvokeAsync<string?>("archiveStorage.getSeed");
                 if (!string.IsNullOrWhiteSpace(seedJson))
-                    Data = JsonSerializer.Deserialize<ArchiveDatabase>(seedJson, JsonOptions) ?? Data;
+                    Data = JsonSerializer.Deserialize<ArchiveDatabase>(seedJson, JsonOptions) ?? new ArchiveDatabase();
             }
         }
-        catch { Data = new ArchiveDatabase(); }
-        UpgradeSchema();
-        if (Data.Seasons.Count == 0)
-            Data.Seasons.Add(new ArchiveSeason { Name = "2026/2027", StartDate = new DateOnly(2026, 7, 1), EndDate = new DateOnly(2027, 6, 30), IsActive = true });
-        if (Data.Championships.Count == 0)
+        catch (Exception ex)
         {
-            Data.Championships.Add(new ArchiveChampionship { Name = "Serie A1 Femminile", Category = "Senior", Gender = "Femminile" });
-            Data.Championships.Add(new ArchiveChampionship { Name = "Serie B Maschile", Category = "Senior", Gender = "Maschile" });
-            Data.Championships.Add(new ArchiveChampionship { Name = "Serie Giovanile", Category = "Giovanile", Gender = "" });
+            // Non sostituire mai un archivio esistente con uno vuoto in caso di
+            // errore di lettura, rete locale o JSON danneggiato.
+            LoadError = "Impossibile leggere l'archivio locale. I dati non sono stati modificati. Dettaglio: " + ex.Message;
+            IsLoaded = false;
+            return;
         }
+        UpgradeSchema();
+        // Non reinserire stagioni o campionati predefiniti quando l'utente
+        // ha legittimamente svuotato gli elenchi: i dati restano interamente
+        // configurabili e l'archivio rispecchia esattamente le scelte salvate.
         IsLoaded = true;
+        LoadError = null;
         await SaveAsync();
     }
 
+
+    private static void ValidateCollections(ArchiveDatabase database, string source)
+    {
+        // Un campo assente in un vecchio schema conserva l'elenco inizializzato
+        // dal modello; un campo esplicitamente null indica invece un archivio
+        // incompleto/corrotto e non deve essere trasformato in un elenco vuoto.
+        if (database.Championships is null || database.Seasons is null ||
+            database.Teams is null || database.People is null || database.TeamEntries is null)
+            throw new InvalidDataException($"{source}: struttura incompleta (uno o più elenchi risultano null). I dati esistenti non sono stati modificati.");
+
+        if (database.Championships.Any(x => x is null) || database.Seasons.Any(x => x is null) ||
+            database.Teams.Any(x => x is null) || database.People.Any(x => x is null) ||
+            database.TeamEntries.Any(x => x is null))
+            throw new InvalidDataException($"{source}: contiene record null o incompleti. I dati esistenti non sono stati modificati.");
+
+        // Gli identificativi sono le chiavi dei collegamenti: devono essere presenti
+        // e univoci prima di costruire gli insiemi usati per validare le associazioni.
+        ValidateIds(database.Championships.Select(x => x.Id), "campionati", source);
+        ValidateIds(database.Seasons.Select(x => x.Id), "stagioni", source);
+        ValidateIds(database.Teams.Select(x => x.Id), "squadre", source);
+        ValidateIds(database.People.Select(x => x.Id), "persone", source);
+        ValidateIds(database.TeamEntries.Select(x => x.Id), "iscrizioni", source);
+
+        if (database.People.Any(x => x.PersonType is not ("PLAYER" or "OFFICIAL")))
+            throw new InvalidDataException($"{source}: contiene una persona con tipo non riconosciuto.");
+
+        // Verifica i collegamenti prima di caricare o sostituire un archivio:
+        // una voce orfana renderebbe incoerenti le rose e le iscrizioni.
+        var championshipIds = database.Championships.Select(x => x.Id).ToHashSet(StringComparer.Ordinal);
+        var seasonIds = database.Seasons.Select(x => x.Id).ToHashSet(StringComparer.Ordinal);
+        var teamIds = database.Teams.Select(x => x.Id).ToHashSet(StringComparer.Ordinal);
+        var personIds = database.People.Select(x => x.Id).ToHashSet(StringComparer.Ordinal);
+
+        foreach (var entry in database.TeamEntries)
+        {
+            if (string.IsNullOrWhiteSpace(entry.TeamId) || !teamIds.Contains(entry.TeamId) ||
+                string.IsNullOrWhiteSpace(entry.ChampionshipId) || !championshipIds.Contains(entry.ChampionshipId) ||
+                string.IsNullOrWhiteSpace(entry.SeasonId) || !seasonIds.Contains(entry.SeasonId))
+                throw new InvalidDataException($"{source}: un'iscrizione richiama una squadra, un campionato o una stagione inesistente. I dati non sono stati modificati.");
+
+            if (entry.EntryType == "TEAM")
+            {
+                if (!string.IsNullOrWhiteSpace(entry.PersonId))
+                    throw new InvalidDataException($"{source}: un'iscrizione squadra contiene un riferimento persona non valido.");
+            }
+            else if ((entry.EntryType == "PLAYER" || entry.EntryType == "OFFICIAL") &&
+                     !string.IsNullOrWhiteSpace(entry.PersonId) && personIds.Contains(entry.PersonId))
+            {
+                var person = database.People.First(x => x.Id == entry.PersonId);
+                if (person.PersonType != entry.EntryType)
+                    throw new InvalidDataException($"{source}: il tipo di una persona non corrisponde alla relativa iscrizione.");
+            }
+            else
+                throw new InvalidDataException($"{source}: un'associazione atleta/dirigente richiama una persona inesistente o ha un tipo non valido.");
+        }
+    }
+
+    private static void ValidateIds(IEnumerable<string> ids, string collectionName, string source)
+    {
+        var values = ids.ToList();
+        if (values.Any(string.IsNullOrWhiteSpace) ||
+            values.Distinct(StringComparer.Ordinal).Count() != values.Count)
+            throw new InvalidDataException($"{source}: gli identificativi di {collectionName} sono mancanti o duplicati. I dati esistenti non sono stati modificati.");
+    }
 
     private void UpgradeSchema()
     {
@@ -60,6 +131,12 @@ public sealed class ArchiveService(IJSRuntime js)
 
     public async Task SaveAsync()
     {
+        // Non consentire mai un salvataggio partendo da un archivio non caricato
+        // o da una lettura fallita: eviterebbe che lo stato iniziale vuoto
+        // sovrascriva un archivio locale esistente.
+        if (!IsLoaded || !string.IsNullOrWhiteSpace(LoadError))
+            throw new InvalidOperationException("Archivio non caricato: salvataggio bloccato per proteggere i dati esistenti.");
+
         var json = JsonSerializer.Serialize(Data, JsonOptions);
         await js.InvokeVoidAsync("archiveStorage.set", StorageKey, json);
         Changed?.Invoke();
@@ -82,11 +159,7 @@ public sealed class ArchiveService(IJSRuntime js)
     {
         var imported = JsonSerializer.Deserialize<ArchiveDatabase>(json, JsonOptions)
             ?? throw new InvalidOperationException("Il file JSON non contiene un archivio valido.");
-        imported.Championships ??= [];
-        imported.Seasons ??= [];
-        imported.Teams ??= [];
-        imported.People ??= [];
-        imported.TeamEntries ??= [];
+        ValidateCollections(imported, "Il file JSON selezionato");
         if (imported.SchemaVersion < 2)
         {
             foreach (var entry in imported.TeamEntries.Where(x => x.EntryType != "TEAM")) entry.IsSelected = false;
@@ -95,9 +168,14 @@ public sealed class ArchiveService(IJSRuntime js)
         if (imported.Championships.Count == 0 && imported.Teams.Count == 0 && imported.People.Count == 0)
             throw new InvalidOperationException("L'archivio selezionato è vuoto. L'archivio attuale non è stato modificato.");
 
-        await CreateBackupAsync();
+        // Se l'archivio corrente non è stato caricato, non sovrascrivere
+        // il backup esistente con lo stato vuoto/iniziale: può essere l'unica
+        // copia recuperabile dei dati precedenti.
+        if (IsLoaded && string.IsNullOrWhiteSpace(LoadError))
+            await CreateBackupAsync();
         Data = imported;
         IsLoaded = true;
+        LoadError = null;
         await SaveAsync();
     }
 
@@ -105,11 +183,24 @@ public sealed class ArchiveService(IJSRuntime js)
     {
         var json = await js.InvokeAsync<string?>("archiveStorage.get", BackupKey);
         if (string.IsNullOrWhiteSpace(json)) return false;
+
         var restored = JsonSerializer.Deserialize<ArchiveDatabase>(json, JsonOptions);
-        if (restored is null) return false;
+        if (restored is null)
+            throw new InvalidDataException("La copia di sicurezza non contiene un archivio valido.");
+
+        ValidateCollections(restored, "La copia di sicurezza");
+        if (restored.Championships.Count == 0 && restored.Teams.Count == 0 && restored.People.Count == 0)
+            throw new InvalidDataException("La copia di sicurezza risulta vuota. L'archivio corrente non è stato modificato.");
+
+        // Conserva una copia dello stato corrente prima del ripristino,
+        // quando lo stato corrente è stato caricato correttamente.
+        if (IsLoaded && string.IsNullOrWhiteSpace(LoadError))
+            await CreateBackupAsync();
+
         Data = restored;
         UpgradeSchema();
         IsLoaded = true;
+        LoadError = null;
         await SaveAsync();
         return true;
     }
@@ -122,7 +213,15 @@ public sealed class ArchiveService(IJSRuntime js)
 
     public async Task ImportWorkbookAsync(ArchiveWorkbookImport import)
     {
-        var seasonName = string.IsNullOrWhiteSpace(import.Season) ? "2026/2027" : import.Season.Trim();
+        if (!IsLoaded || !string.IsNullOrWhiteSpace(LoadError))
+            throw new InvalidOperationException("Importazione bloccata: l'archivio non è stato caricato correttamente.");
+
+        // La stagione deve provenire dal foglio Gara del modello Excel: non assegnare
+        // mai una stagione fissa, perché importerebbe le rose nell'anno sbagliato.
+        if (string.IsNullOrWhiteSpace(import.Season))
+            throw new InvalidOperationException("Nel foglio Gara del file Excel non è stata trovata la stagione sportiva. Completa il campo stagione e ripeti l'importazione.");
+
+        var seasonName = import.Season.Trim();
         var season = Data.Seasons.FirstOrDefault(x => Same(x.Name, seasonName));
         if (season is null)
         {
