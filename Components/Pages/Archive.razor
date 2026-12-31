@@ -410,7 +410,7 @@
             var seasonMatch = Regex.Match(text, @"Stagione\s*:\s*(\d{4})\s*[/\-]\s*(\d{4})", RegexOptions.IgnoreCase);
             if (!seasonMatch.Success) throw new InvalidDataException("Stagione sportiva non riconosciuta nel referto.");
             PdfSeason = seasonMatch.Groups[1].Value + "/" + seasonMatch.Groups[2].Value;
-            var championshipMatch = Regex.Match(text, @"(?im)^\s*(Serie\s+[A-Z0-9À-Ü][^\r\n]*?)\s*$", RegexOptions.IgnoreCase);
+            var championshipMatch = Regex.Match(text, @"\b(Serie\s+[A-Z0-9À-Ü]+\s+[A-ZÀ-Ü][^\r\n]*)", RegexOptions.IgnoreCase);
             if (!championshipMatch.Success) throw new InvalidDataException("Campionato non riconosciuto nel referto.");
             PdfChampionship = Regex.Replace(championshipMatch.Groups[1].Value.Trim(), @"\s+", " ");
 
