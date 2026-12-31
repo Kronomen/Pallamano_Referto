@@ -8,7 +8,7 @@
 
 <PageTitle>Archivio - Referto Pallamano</PageTitle>
 
-<div class="archive-app @(Tab == "persone" ? "archive-people-mode" : "")">
+<div class="archive-app @(Tab == "persone" ? "archive-people-mode" : Tab == "squadre" ? "archive-teams-mode" : "")">
     <header class="archive-header">
         <div class="archive-brand"><img src="images/FIGH.png" alt="FIGH" /><div><strong>REFERTO PALLAMANO</strong><span>GESTIONE ARCHIVIO</span></div></div>
         <div class="archive-header-actions"><button type="button" class="archive-back" @onclick="BackToMatch"><span aria-hidden="true">←</span> TORNA ALLA GARA</button><button type="button" class="archive-exit" @onclick="ExitApplication"><span aria-hidden="true">⏻</span> ESCI DAL PROGRAMMA</button></div>
@@ -224,7 +224,18 @@
 </div>
 
 <style>
-/* Archivio persone: fascia superiore fissa; scorre esclusivamente la lista nominativi. */
+/* Archivio persone e squadre: fascia superiore fissa; scorre esclusivamente la lista. */
+.archive-app.archive-teams-mode{height:100dvh;min-height:0;overflow:hidden;display:flex;flex-direction:column;gap:0}
+.archive-teams-mode>.archive-header,.archive-teams-mode>.archive-intro,.archive-teams-mode>.archive-tabs{flex:0 0 auto}
+.archive-teams-mode>.archive-intro{padding-top:18px;padding-bottom:14px}
+.archive-teams-mode>.archive-tabs{margin-bottom:12px}
+.archive-teams-mode>.teams-card{flex:1 1 auto;height:auto;min-height:0;max-height:none;display:flex;flex-direction:column;overflow:hidden}
+.archive-teams-mode>.teams-card>.teams-fixed{flex:0 0 auto}
+.archive-teams-mode>.teams-card>.teams-scroll{flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;padding-right:4px;scrollbar-gutter:stable}
+.archive-teams-mode>.archive-footer{display:none}
+@@media(max-width:850px){.archive-teams-mode{padding:10px}.archive-teams-mode>.archive-intro{padding-top:12px;padding-bottom:10px}}
+@@media(max-width:520px){.archive-teams-mode>.archive-intro{padding-top:8px;padding-bottom:8px}.archive-teams-mode>.archive-tabs{margin-bottom:8px}.archive-teams-mode>.teams-card{padding:12px}}
+
 /* Build trigger: media queries escaped for Razor. */
 .archive-app.archive-people-mode{height:100dvh;min-height:0;overflow:hidden;display:flex;flex-direction:column;gap:0}
 .archive-people-mode>.archive-header,.archive-people-mode>.archive-intro,.archive-people-mode>.archive-tabs{flex:0 0 auto}
