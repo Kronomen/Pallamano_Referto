@@ -418,49 +418,55 @@
                 : "CAMPIONATO NON SPECIFICATO";
 
             string currentTeam = "";
-            foreach (var raw in text.Split('\n'))
+            var lines = text.Split('\n').Select(x => x.Trim()).Where(x => x.Length > 0).ToList();
+            var teamBlocks = 0;
+            for (int i = 0; i < lines.Count; i++)
             {
-                var line = raw.TrimEnd();
-                // Intestazione squadra: la denominazione è la prima sequenza di testo
-                // dopo A/B; le colonne del tabellone a destra vengono ignorate.
-                var teamMatch = Regex.Match(line, @"^\s*([AB])\s+([A-ZÀ-Ü][A-ZÀ-Ü0-9'’ .&()/-]+?)\s*$", RegexOptions.IgnoreCase);
-                if (teamMatch.Success)
+                var line = lines[i];
+
+                // Nel PDF FIGH PdfPig estrae le celle come righe distinte:
+                // prima A/B, poi la denominazione della squadra.
+                if (Regex.IsMatch(line, @"^[AB]$", RegexOptions.IgnoreCase) && i + 1 < lines.Count)
                 {
-                    var candidate = teamMatch.Groups[2].Value.Trim();
-                    candidate = Regex.Replace(candidate, @"\s{2,}[AB]\s+[AB]\s*$", "");
-                    candidate = Regex.Replace(candidate, @"\s+", " ").Trim();
-                    if (candidate.Length > 2 && Regex.IsMatch(candidate, @"^[A-ZÀ-Ü][A-ZÀ-Ü'’ .-]+$", RegexOptions.IgnoreCase)
-                        && !Regex.IsMatch(candidate, @"^(N°|COGNOME E NOME)$", RegexOptions.IgnoreCase))
+                    var candidate = lines[i + 1].Trim();
+                    if (candidate.Length > 2
+                        && Regex.IsMatch(candidate, @"^[A-ZÀ-Ü0-9'’ .&()/-]+$", RegexOptions.IgnoreCase)
+                        && !Regex.IsMatch(candidate, @"^(N°|COGNOME E NOME|RETI|AMM)$", RegexOptions.IgnoreCase))
                     {
-                        currentTeam = candidate;
+                        if (teamBlocks >= 2) break;
+                        currentTeam = Regex.Replace(candidate, @"\s+", " ").Trim();
+                        teamBlocks++;
+                        i++;
                         continue;
                     }
                 }
 
                 if (string.IsNullOrWhiteSpace(currentTeam)) continue;
 
-                var official = Regex.Match(line,
-                    @"^\s*UFF\.([A-E])\s+([A-ZÀ-Ü][A-ZÀ-Ü'’\- ]+?)(?:\s{2,}.*)?$",
-                    RegexOptions.IgnoreCase);
-                if (official.Success)
+                // Anche UFF.A e il nominativo del dirigente sono su due righe.
+                var official = Regex.Match(line, @"^UFF\.([A-E])$", RegexOptions.IgnoreCase);
+                if (official.Success && i + 1 < lines.Count)
                 {
-                    var name = NormalizeRosterName(official.Groups[2].Value);
-                    if (name.Length > 2)
+                    var name = NormalizeRosterName(lines[++i]);
+                    if (Regex.IsMatch(name, @"^[A-ZÀ-Ü][A-ZÀ-Ü'’ -]+$", RegexOptions.IgnoreCase) && name.Length > 2)
                         PdfRows.Add(new PdfRosterRow { TeamName = currentTeam, Name = name, PersonType = "OFFICIAL", Code = official.Groups[1].Value.ToUpperInvariant() });
                     continue;
                 }
 
-                // Le righe atleta iniziano con il numero di maglia; il primo campo
-                // numerico successivo (reti) è separato da più spazi.
-                var player = Regex.Match(line,
-                    @"^\s*(\d{1,2})\s+([A-ZÀ-Ü][A-ZÀ-Ü'’\- ]+?)\s+(\d{1,2})(?:\s|$)",
-                    RegexOptions.IgnoreCase);
-                if (player.Success)
+                // Numero maglia e nome atleta sono celle consecutive; la riga delle reti
+                // viene ignorata perché non serve all'associazione in archivio.
+                if (Regex.IsMatch(line, @"^\d{1,2}$") && i + 1 < lines.Count)
                 {
-                    var number = int.Parse(player.Groups[1].Value);
-                    var name = NormalizeRosterName(player.Groups[2].Value);
-                    if (number >= 0 && number <= 99 && name.Length > 2 && !name.Equals("COGNOME E NOME", StringComparison.OrdinalIgnoreCase))
+                    var number = int.Parse(line);
+                    var name = NormalizeRosterName(lines[i + 1]);
+                    if (number >= 0 && number <= 99
+                        && name.Length > 2
+                        && Regex.IsMatch(name, @"^[A-ZÀ-Ü][A-ZÀ-Ü'’ -]+$", RegexOptions.IgnoreCase)
+                        && !name.Equals("COGNOME E NOME", StringComparison.OrdinalIgnoreCase))
+                    {
                         PdfRows.Add(new PdfRosterRow { TeamName = currentTeam, Name = name, PersonType = "PLAYER", Code = number.ToString() });
+                        i++;
+                    }
                 }
             }
 
