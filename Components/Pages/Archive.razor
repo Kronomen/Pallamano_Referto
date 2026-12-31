@@ -173,7 +173,7 @@
                             {
                                 var team = Archivio.Data.Teams.FirstOrDefault(t => t.Id == entry.TeamId);
                                 var code = p.PersonType == "PLAYER" ? entry.ShirtNumber : entry.OfficialLetter;
-                                <div class="archive-list-row"><div class="archive-list-icon">@(p.PersonType == "PLAYER" ? "👤" : "📋")</div><div class="archive-list-main"><strong>@(string.IsNullOrWhiteSpace(code) ? "" : code + " · ")@p.FullName</strong><small>@(p.PersonType == "PLAYER" ? "Atleta" : "Dirigente") · @(team?.Name ?? "Squadra non disponibile") · @(Archivio.Data.Championships.FirstOrDefault(ch => ch.Id == entry.ChampionshipId)?.Name ?? "") · @(Archivio.Data.Seasons.FirstOrDefault(s => s.Id == entry.SeasonId)?.Name ?? "")</small></div><span class="archive-status @(p.IsActive ? "on" : "off")">@(p.IsActive ? "ATTIVO" : "ARCHIVIATO")</span><button class="archive-small" @onclick="() => EditPersonEntry(entry.Id)">MODIFICA</button><button class="archive-small" @onclick="() => TogglePerson(p.Id)">@(p.IsActive ? "ARCHIVIA" : "RIATTIVA")</button><button class="archive-small danger" @onclick="() => DeletePerson(p.Id)">ELIMINA</button></div>
+                                <div class="archive-list-row"><div class="archive-list-icon">@(p.PersonType == "PLAYER" ? "👤" : "📋")</div><div class="archive-list-main"><strong>@(string.IsNullOrWhiteSpace(code) ? "" : code + " · ")@p.FullName</strong><small><span class="archive-person-team">@(team?.Name ?? "Squadra non disponibile")</span> · @(p.PersonType == "PLAYER" ? "Atleta" : "Dirigente") · @(Archivio.Data.Championships.FirstOrDefault(ch => ch.Id == entry.ChampionshipId)?.Name ?? "") · @(Archivio.Data.Seasons.FirstOrDefault(s => s.Id == entry.SeasonId)?.Name ?? "")</small></div><span class="archive-status @(p.IsActive ? "on" : "off")">@(p.IsActive ? "ATTIVO" : "ARCHIVIATO")</span><button class="archive-small" @onclick="() => EditPersonEntry(entry.Id)">MODIFICA</button><button class="archive-small" @onclick="() => TogglePerson(p.Id)">@(p.IsActive ? "ARCHIVIA" : "RIATTIVA")</button><button class="archive-small danger" @onclick="() => DeletePerson(p.Id)">ELIMINA</button></div>
                             }
                         }
                     }
@@ -224,6 +224,13 @@
 </div>
 
 <style>
+/* Elenco atleti e dirigenti in due colonne; le associazioni societarie sono evidenziate. */
+.archive-people-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-content:start;gap:8px}
+.archive-people-list>.archive-list-row{min-width:0;margin:0}
+.archive-people-list .archive-list-main{min-width:0}
+.archive-people-list .archive-list-main small{line-height:1.45}
+.archive-person-team{font-weight:900;color:#174f86}
+@@media(max-width:900px){.archive-people-list{grid-template-columns:1fr}}
 /* Archivio persone e squadre: fascia superiore fissa; scorre esclusivamente la lista. */
 .archive-app.archive-teams-mode{height:100dvh;min-height:0;overflow:hidden;display:flex;flex-direction:column;gap:0}
 .archive-teams-mode>.archive-header,.archive-teams-mode>.archive-intro,.archive-teams-mode>.archive-tabs{flex:0 0 auto}
