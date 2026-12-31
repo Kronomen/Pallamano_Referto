@@ -13,6 +13,9 @@
     .archive-header, .archive-intro, .archive-tabs { flex:0 0 auto; }
     .archive-card { flex:1 1 auto; min-height:0; overflow-y:auto; overscroll-behavior:contain; }
     .archive-footer { flex:0 0 auto; }
+    .teams-card { display:flex; flex-direction:column; overflow:hidden; }
+    .teams-fixed { flex:0 0 auto; }
+    .teams-scroll { flex:1 1 auto; min-height:0; overflow-y:auto; overscroll-behavior:contain; padding-right:4px; }
     .archive-team-name-line { display:flex; align-items:baseline; flex-wrap:wrap; gap:9px; min-width:0; }
     .archive-team-short-name { display:inline-flex; align-items:center; padding:2px 8px; border-radius:6px; background:#e8f1fb; color:#175a9f; font-size:11px; font-weight:900; line-height:1.35; }
 </style>
@@ -104,7 +107,8 @@
         }
         else if (Tab == "squadre")
         {
-            <section class="archive-card">
+            <section class="archive-card teams-card">
+                <div class="teams-fixed">
                 <div class="archive-card-title"><div><h2>Squadre</h2><p>Una squadra può essere iscritta a campionati e stagioni differenti.</p></div><span class="archive-count">@Archivio.Data.Teams.Count</span></div>
                 <div class="archive-form-grid">
                     <label>Denominazione squadra<input @bind="TeamName" placeholder="Nome squadra" /></label>
@@ -118,11 +122,14 @@
                     <label>Stagione<select @bind="TeamRegistrationSeasonId"><option value="">Seleziona stagione</option>@foreach (var x in Archivio.Data.Seasons) { <option value="@x.Id">@x.Name</option> }</select></label>
                     <button class="archive-primary" @onclick="AddTeamRegistration">ISCRIVI SQUADRA</button>
                 </div>
+                </div>
+                <div class="teams-scroll">
                 <div class="archive-list teams-grid">
                     @foreach (var t in Archivio.Data.Teams.OrderBy(x => x.Name))
                     {
                         <div class="archive-list-row"><div class="archive-list-icon">🏐</div><div class="archive-list-main"><div class="archive-team-name-line"><strong>@t.Name</strong>@if (!string.IsNullOrWhiteSpace(t.ShortName)) { <span class="archive-team-short-name">@t.ShortName</span> }</div><small>@Archivio.Data.TeamEntries.Count(x => x.TeamId == t.Id && x.EntryType == "TEAM") iscrizioni</small></div><span class="archive-status @(t.IsActive ? "on" : "off")">@(t.IsActive ? "ATTIVA" : "ARCHIVIATA")</span><button class="archive-small" @onclick="() => EditTeam(t.Id)">MODIFICA</button><button class="archive-small" @onclick="() => ToggleTeam(t.Id)">@(t.IsActive ? "ARCHIVIA" : "RIATTIVA")</button><button class="archive-small danger" @onclick="() => DeleteTeam(t.Id)">ELIMINA</button></div>
                     }
+                </div>
                 </div>
             </section>
         }
