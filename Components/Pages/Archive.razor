@@ -423,7 +423,7 @@
                 var line = raw.TrimEnd();
                 // Intestazione squadra: la denominazione è la prima sequenza di testo
                 // dopo A/B; le colonne del tabellone a destra vengono ignorate.
-                var teamMatch = Regex.Match(line, @"^\s*([AB])\s{2,}(.+?)\s*$");
+                var teamMatch = Regex.Match(line, @"^\s*([AB])\s+([A-ZÀ-Ü][A-ZÀ-Ü0-9'’ .&()/-]+?)\s*$", RegexOptions.IgnoreCase);
                 if (teamMatch.Success)
                 {
                     var candidate = teamMatch.Groups[2].Value.Trim();
@@ -453,7 +453,7 @@
                 // Le righe atleta iniziano con il numero di maglia; il primo campo
                 // numerico successivo (reti) è separato da più spazi.
                 var player = Regex.Match(line,
-                    @"^\s*(\d{1,2})\s+([A-ZÀ-Ü][A-ZÀ-Ü'’\- ]+?)\s{2,}(?:\d|$)",
+                    @"^\s*(\d{1,2})\s+([A-ZÀ-Ü][A-ZÀ-Ü'’\- ]+?)\s+(\d{1,2})(?:\s|$)",
                     RegexOptions.IgnoreCase);
                 if (player.Success)
                 {
