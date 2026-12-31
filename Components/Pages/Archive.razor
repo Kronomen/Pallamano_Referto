@@ -410,9 +410,12 @@
             var seasonMatch = Regex.Match(text, @"Stagione\s*:\s*(\d{4})\s*[/\-]\s*(\d{4})", RegexOptions.IgnoreCase);
             if (!seasonMatch.Success) throw new InvalidDataException("Stagione sportiva non riconosciuta nel referto.");
             PdfSeason = seasonMatch.Groups[1].Value + "/" + seasonMatch.Groups[2].Value;
+            // Il campionato è un dato facoltativo: non deve bloccare la lettura del referto.
+            // Se non viene riconosciuto, le associazioni vengono archiviate sotto una voce neutra.
             var championshipMatch = Regex.Match(text, @"\b(Serie\s+[A-Z0-9À-Ü]+\s+[A-ZÀ-Ü][^\r\n]*)", RegexOptions.IgnoreCase);
-            if (!championshipMatch.Success) throw new InvalidDataException("Campionato non riconosciuto nel referto.");
-            PdfChampionship = Regex.Replace(championshipMatch.Groups[1].Value.Trim(), @"\s+", " ");
+            PdfChampionship = championshipMatch.Success
+                ? Regex.Replace(championshipMatch.Groups[1].Value.Trim(), @"\s+", " ")
+                : "CAMPIONATO NON SPECIFICATO";
 
             string currentTeam = "";
             foreach (var raw in text.Split('\n'))
