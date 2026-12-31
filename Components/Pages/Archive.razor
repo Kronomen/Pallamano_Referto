@@ -443,22 +443,43 @@
                 : "CAMPIONATO NON SPECIFICATO";
 
             string currentTeam = "";
+            bool awaitingTeamName = false;
+            static string CleanTeamName(string value)
+            {
+                value = Regex.Replace(value.Trim(), @"\s+", " ");
+                value = Regex.Replace(value, @"\s+[AB]$", "", RegexOptions.IgnoreCase);
+                return value.Trim();
+            }
+
             foreach (var rawLine in lines)
             {
                 var line = Regex.Replace(rawLine.Trim(), @"\s+", " ");
                 if (line.Length == 0) continue;
 
-                var teamMatch = Regex.Match(line, @"^([AB])\s+(.+)$", RegexOptions.IgnoreCase);
-                if (teamMatch.Success && teamMatch.Groups[2].Value.Length > 2)
+                // A/B è solo il contrassegno della squadra nel referto, mai parte del nome.
+                var teamMatch = Regex.Match(line, @"^([AB])(?:\s+(.+))?$", RegexOptions.IgnoreCase);
+                if (teamMatch.Success)
                 {
-                    currentTeam = teamMatch.Groups[2].Value.Trim();
+                    if (teamMatch.Groups[2].Success && teamMatch.Groups[2].Value.Length > 2)
+                    {
+                        currentTeam = CleanTeamName(teamMatch.Groups[2].Value);
+                        awaitingTeamName = false;
+                    }
+                    else
+                    {
+                        currentTeam = "";
+                        awaitingTeamName = true;
+                    }
                     continue;
                 }
-                if (Regex.IsMatch(line, @"^[AB]$", RegexOptions.IgnoreCase))
+
+                if (awaitingTeamName)
                 {
-                    currentTeam = "";
+                    currentTeam = CleanTeamName(line);
+                    awaitingTeamName = false;
                     continue;
                 }
+
                 if (string.IsNullOrWhiteSpace(currentTeam)) continue;
 
                 var official = Regex.Match(line, @"\bUFF\.([A-E])\s+(.+)$", RegexOptions.IgnoreCase);
@@ -474,7 +495,6 @@
                 if (player.Success)
                 {
                     var number = int.Parse(player.Groups[1].Value);
-                    // Il nominativo termina prima della prima colonna numerica successiva (reti/minuti).
                     var namePart = Regex.Split(player.Groups[2].Value, @"\s+\d+(?::\d{2})?(?:\s|$)")[0];
                     var name = NormalizeRosterName(namePart);
                     if (number >= 0 && number <= 99 && name.Length > 2
@@ -506,8 +526,15 @@
             // Confronto canonico: ignora spazi, punti, trattini e differenze di maiuscole.
             // Se importazioni precedenti hanno creato duplicati della stessa squadra,
             // riunisce le schede mantenendo tutte le iscrizioni e le associazioni.
-            static string TeamKey(string? value) =>
-                Regex.Replace((value ?? "").Normalize(System.Text.NormalizationForm.FormD), @"[\\p{Mn}\\W_]+", "").ToUpperInvariant();
+            static string TeamKey(string? value)
+            {
+                var normalized = (value ?? "").Normalize(System.Text.NormalizationForm.FormD).ToUpperInvariant();
+                normalized = Regex.Replace(normalized, @"\p{Mn}", "");
+                // La A/B del referto o eventuali suffissi creati da importazioni precedenti
+                // non identificano squadre diverse.
+                normalized = Regex.Replace(normalized, @"\s+[AB]$", "");
+                return Regex.Replace(normalized, @"[\W_]+", "");
+            }
 
             var teamKey = TeamKey(row.TeamName);
             var teamMatches = Archivio.Data.Teams
